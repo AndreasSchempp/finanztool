@@ -1,0 +1,26 @@
+// Frei erfundene Beispieldaten, relativ zum heutigen Datum.
+import { emptyState, iso } from './model.js';
+
+export function demoState(now = new Date()) {
+  const s = emptyState();
+  s.sample = true;
+  const N = 13; // Quartalswerte über drei Jahre
+  const dates = Array.from({ length: N }, (_, i) => iso(new Date(now.getFullYear(), now.getMonth() - (N - 1 - i) * 3, 1)));
+  const etf = [18200, 20100, 21900, 21300, 24600, 27400, 28100, 31900, 30700, 34800, 38200, 40100, 43500];
+  const pos = (id, type, name, liquid, f, linkedTo = null) =>
+    s.positions.push({ id, type, name, liquid, linkedTo, category: '', note: '', values: dates.map((date, i) => ({ date, cents: f(i) })).filter((v) => v.cents !== null).map((v) => ({ ...v, cents: Math.round(v.cents * 100) })) });
+  pos('demo-wohnung', 'wohnung', 'Wohnung', false, (i) => (i % 4 ? null : 340000 + i * 1250));
+  pos('demo-etf', 'etf', 'Welt-ETF', true, (i) => etf[i]);
+  pos('demo-bausparer', 'bausparer', 'Bausparer', false, (i) => 9000 + i * 750);
+  pos('demo-stellplatz', 'stellplatz', 'Stellplatz Bodensee', false, (i) => (i % 4 ? null : 14000 - i * 250));
+  pos('demo-kredit', 'kredit', 'Wohnungskredit', false, (i) => 238000 - i * 1650, 'demo-wohnung');
+  const flow = (id, positionId, name, kind, eur, months) => s.flows.push({ id, positionId, name, kind, cents: eur * 100, months });
+  flow('d1', 'demo-wohnung', 'Hausgeld', 'kosten', 290, 1);
+  flow('d2', 'demo-wohnung', 'Grundsteuer', 'kosten', 96, 3);
+  flow('d3', 'demo-stellplatz', 'Pacht', 'kosten', 1800, 12);
+  flow('d4', 'demo-stellplatz', 'Versicherung Wohnwagen', 'kosten', 240, 12);
+  flow('d5', 'demo-kredit', 'Kreditrate', 'rate', 1050, 1);
+  flow('d6', 'demo-etf', 'Sparplan', 'sparen', 400, 1);
+  flow('d7', 'demo-bausparer', 'Sparrate', 'sparen', 250, 1);
+  return s;
+}

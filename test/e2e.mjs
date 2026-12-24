@@ -1,0 +1,53 @@
+// Browsertest: node test/e2e.mjs [Ordner für Screenshots]
+import { createRequire } from 'node:module'; import { spawn } from 'node:child_process'; import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs'; import { tmpdir } from 'node:os'; import assert from 'node:assert/strict';
+let pwr; try { pwr = createRequire(import.meta.url)('playwright'); } catch { pwr = createRequire('/')('playwright'); }
+const { chromium, devices } = pwr;
+const root = new URL('..', import.meta.url).pathname, shots = process.argv[2], dir = mkdtempSync(tmpdir() + '/ft-');
+const srv = spawn('python3', ['-m', 'http.server', '8123', '--bind', '127.0.0.1', '--directory', root + 'docs'], { stdio: 'ignore' });
+await new Promise((r) => setTimeout(r, 900));
+const b = await chromium.launch(), PASS = 'nur ein test passwort', URL_ = 'http://127.0.0.1:8123/';
+const step = (s) => console.log('ok', s);
+try {
+  const ctx = await b.newContext({ ...devices['Pixel 7'], locale: 'de-DE', acceptDownloads: true }); ctx.setDefaultTimeout(6000);
+  const p = await ctx.newPage(), errs = [], reqs = [];
+  p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && errs.push(m.text())); ctx.on('request', (r) => reqs.push(r.url()));
+  const shot = async (n) => shots && p.screenshot({ path: `${shots}/${n}.png` });
+  const B = (n) => p.getByRole('button', { name: n, exact: true }), tab = (n) => p.locator('nav').getByText(n, { exact: true }).click();
+  await p.goto(URL_); await shot('1-start');
+  await p.getByLabel('Passwort', { exact: false }).first().fill('kurz'); await B('Anlegen').click(); await p.getByText('Bitte mindestens 12 Zeichen').waitFor();
+  await p.locator('input[type=password]').nth(0).fill(PASS); await p.locator('input[type=password]').nth(1).fill(PASS);
+  await p.getByLabel(/Mir ist klar/).check(); await B('Anlegen').click();
+  await p.locator('.hero').waitFor(); step('Tresor angelegt'); await shot('2-ueberblick');
+  await p.locator('.chart').click({ position: { x: 150, y: 80 } }); assert.ok(!(await p.locator('.tip').textContent()).includes('209.300'));
+  await p.getByRole('button', { name: '1 Jahr' }).click(); assert.ok(await p.locator('tbody tr').count() <= 14);
+  await B('Beträge verbergen').click(); await p.getByText('•••• €').first().waitFor(); assert.ok(!(await p.locator('#app').textContent()).includes('209.300')); await B('Beträge anzeigen').click(); await p.getByText('209.300').first().waitFor();
+  if (shots) await p.screenshot({ path: `${shots}/2b-ganz.png`, fullPage: true });
+  const raw = await p.evaluate(() => new Promise((r) => { const o = indexedDB.open('finanztool'); o.onsuccess = () => { const g = o.result.transaction('tresor').objectStore('tresor').getAll(); g.onsuccess = () => { o.result.close(); r(JSON.stringify(g.result)); }; }; }));
+  assert.ok(raw.includes('PBKDF2') && !/Wohnung|Bausparer|demo-/.test(raw)); step('Speicher enthält nur Chiffrat');
+  assert.match(await p.evaluate(() => fetch('/index.html').then(() => 'offen', (e) => 'blockiert ' + e.name)), /blockiert/);
+  assert.match(await p.evaluate(() => fetch('https://example.com').then(() => 'offen', () => 'blockiert')), /blockiert/); step('fetch durch CSP blockiert'); errs.length = 0;
+  await tab('Mehr'); await B('Beispieldaten entfernen').click(); await B('Entfernen').click(); await tab('Überblick'); await p.getByText('Womit möchtest du').waitFor(); await shot('4-leer'); await tab('Positionen');
+  const add = async (type, name, val) => { await B('Position hinzufügen').click(); const d = p.locator('dialog'); await d.locator('select').first().selectOption(type); await d.getByLabel('Name').fill(name); await d.getByLabel(/Aktueller Wert/).fill(val); await B('Speichern').click(); await d.waitFor({ state: 'detached' }); };
+  await add('sonstiges', 'Gold', '1'); await tab('Überblick'); await B('Werte aktualisieren').click(); await p.locator('dialog').getByLabel('Gold in €').fill('x'); await B('Speichern').click(); await p.getByText('Gold: Bitte').waitFor(); await p.locator('dialog').getByLabel('Gold in €').fill('0'); await B('Speichern').click(); await p.getByText('1 Wert aktualisiert').waitFor(); await tab('Positionen');
+  await add('etf', '<img src=x onerror=alert(1)>', '1.000,50'); await add('kredit', 'Testkredit', '400');
+  assert.equal(await p.locator('#app img').count(), 0);
+  await tab('Überblick'); assert.equal((await p.locator('.hero').textContent()).replace(/\s/g, ' '), '601 €'); step('Eingaben, Summe, kein HTML aus Namen');
+  await p.getByText('noch kein Backup').waitFor();
+  await tab('Mehr'); let [dl] = await Promise.all([p.waitForEvent('download'), B('Verschlüsseltes Backup erstellen').click()]);
+  const file = dir + '/b.json'; await dl.saveAs(file); assert.ok(!readFileSync(file, 'utf8').includes('Testkredit')); await shot('3-mehr');
+  const pick = async (name, f) => { const [c] = await Promise.all([p.waitForEvent('filechooser'), B(name).click()]); await c.setFiles(f); };
+  await pick('Backup prüfen', file); await p.locator('dialog input').fill(PASS); await B('Prüfen').click(); await p.getByText('Backup in Ordnung: 3 Positionen').waitFor(); step('Backup erstellt und geprüft');
+  writeFileSync(dir + '/kaputt.json', '{"a":1}'); await pick('Backup prüfen', dir + '/kaputt.json'); await p.getByText('keine gültige Backup-Datei').waitFor();
+  await B('Passwort ändern').click(); const P = p.locator('dialog input'); await P.nth(0).fill(PASS); await P.nth(1).fill(PASS + '2'); await P.nth(2).fill(PASS + '2'); await B('Ändern').click(); await p.getByText('Passwort geändert').waitFor();
+  await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); srv.kill(); await ctx.setOffline(true); await p.reload();
+  await p.locator('input[type=password]').fill(PASS); await B('Entsperren').click(); await p.getByText('Passwort falsch').waitFor();
+  await p.locator('input[type=password]').fill(PASS + '2'); await B('Entsperren').click(); await p.locator('.hero').waitFor(); step('Offline neu gestartet, altes Passwort abgelehnt, neues geht');
+  const p2 = await ctx.newPage(); await p2.goto(URL_); await p2.locator('input[type=password]').fill(PASS + '2'); await p2.getByRole('button', { name: 'Entsperren' }).click(); await p2.locator('.hero').waitFor();
+  await p2.evaluate(() => (location.hash = '#/positionen')); await p2.getByText('Testkredit').click(); await p2.getByRole('button', { name: 'Neuer Wert' }).click(); await p2.locator('dialog input').first().fill('300'); await p2.getByRole('button', { name: 'Speichern' }).click(); await p2.locator('dialog').waitFor({ state: 'detached' });
+  await p.bringToFront(); await tab('Positionen'); await p.getByText('Testkredit').click(); await B('Neuer Wert').click(); await p.locator('dialog input').first().fill('200'); await B('Speichern').click(); await p.getByText('anderen Fenster').waitFor(); step('Zweites Fenster überschreibt nichts'); await p2.close();
+  await B('Passwort vergessen: alles löschen').click(); await p.locator('dialog input').fill('löschen'); await B('Endgültig löschen').click(); await p.getByText('Neu anlegen').waitFor();
+  await pick('Backup wiederherstellen', file); await p.locator('dialog input').fill(PASS); await B('Wiederherstellen').click(); await p.locator('.hero').waitFor(); await p.reload(); await p.locator('input[type=password]').fill(PASS); await B('Entsperren').click(); await p.locator('.hero').waitFor();
+  assert.equal((await p.locator('.hero').textContent()).replace(/\s/g, ' '), '601 €'); step('Alles gelöscht und aus Backup wiederhergestellt');
+  await p.evaluate(() => { const o = Date.now; Date.now = () => o() + 6 * 60_000; document.dispatchEvent(new Event('visibilitychange')); }); await p.getByText('Automatisch gesperrt').waitFor(); assert.equal(await p.locator('.hero').count(), 0); step('Automatische Sperre');
+  assert.deepEqual(errs, []); assert.ok(reqs.every((u) => u.startsWith(URL_) || u.startsWith('blob:') || u === 'https://example.com/'), reqs.join()); step('keine Fehler, keine fremden Anfragen');
+} finally { srv.kill(); await b.close(); }

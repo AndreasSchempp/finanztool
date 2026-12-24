@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="de" data-vorschau>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wqDRXJBjhdX+mmyxS2IukUHnj5uJnnpNN3og8Fmy9SQ='; style-src 'sha256-GKNf2hb7TC7ZyZeGSMCeZEDPbbUJX8Soe0Rwt2MsGks='; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f4f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0f13" media="(prefers-color-scheme: dark)">
+<title>Finanztool</title>
+<style>
+:root { color-scheme: light dark; --page:light-dark(#f4f6f8,#0b0f13); --card:light-dark(#fff,#151b21); --ink:light-dark(#17202a,#eef2f5); --ink2:light-dark(#5a6673,#9aa7b3); --line:light-dark(#e4e8ec,#28313a); --axis:light-dark(#c0c8d0,#44505c); --asset:light-dark(#257de0,#338ced); --debt:light-dark(#f47230,#e76624); --btn:light-dark(#1757ac,#84b9f3); --btnink:light-dark(#fff,#0b0f13); --bad:light-dark(#b42324,#ff8a8a); --warn:light-dark(#fff4d6,#352b10); --tint:light-dark(#e6f0fc,#1a2c40); --tintdebt:light-dark(#fdeadf,#3a241a); --top:light-dark(#123a63,#12304f); }
+:root[data-theme=light] { color-scheme: light; } :root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+body.verdeckt #app, body.verdeckt dialog { filter: blur(24px); }
+#app { max-width: 720px; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom)); }
+h1 { font-size: 22px; margin: 4px 0 16px; overflow-wrap: anywhere; }
+h2 { font-size: 16px; margin: 0 0 12px; }
+p { margin: 0 0 12px; }
+.muted { color: var(--ink2); font-size: 14px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px; margin-bottom: 14px; }
+.hero { font-size: clamp(38px, 12vw, 52px); font-weight: 650; line-height: 1.1; margin: 2px 0 6px; letter-spacing: -.02em; }
+.notice { background: var(--warn); border-radius: 14px; padding: 8px 8px 8px 14px; min-height: 46px; margin-bottom: 14px; font-size: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.notice button { flex: none; min-height: 40px; padding: 6px 12px; font-size: 14px; }
+button, .file { font: inherit; font-weight: 600; min-height: 46px; padding: 10px 16px; border-radius: 11px; border: 1px solid var(--axis); background: var(--card); color: var(--ink); cursor: pointer; }
+button.primary { background: var(--btn); border-color: var(--btn); color: var(--btnink); }
+button.danger { color: var(--bad); }
+button.link { border: 0; background: none; color: var(--btn); padding: 10px 0; }
+button:disabled { opacity: .55; }
+.stack { display: grid; gap: 10px; }
+.row2 { display: flex; gap: 10px; flex-wrap: wrap; } .row2 > button { flex: 1; }
+:focus-visible { outline: 3px solid var(--asset); outline-offset: 2px; }
+label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 14px; }
+label input:not([type=checkbox]), label select { display: block; width: 100%; font: inherit; font-size: 16px; font-weight: 400; min-height: 46px; margin-top: 5px; padding: 9px 12px; border: 1px solid var(--axis); border-radius: 10px; background: var(--page); color: var(--ink); }
+label.check { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; }
+label.check input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; }
+.hint { display: block; font-weight: 400; color: var(--ink2); font-size: 13px; margin-top: 4px; }
+.error { color: var(--bad); font-size: 14px; font-weight: 600; margin: 0 0 12px; }
+.list { list-style: none; margin: 0; padding: 0; }
+.list li + li { border-top: 1px solid var(--line); }
+.item { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 9px 0; border: 0; border-radius: 0; background: none; text-align: left; font-weight: 400; }
+.item > span:first-child:not(.badge) { min-width: 0; overflow-wrap: anywhere; } .item small { display: block; color: var(--ink2); font-size: 13px; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; text-align: right; }
+.sum { display: flex; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--axis); font-weight: 650; }
+button.bar { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: none; padding: 8px 0; text-align: left; font-weight: 400; }
+.between { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 5px; } .between > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.fill { display: block; height: 8px; border-radius: 0 4px 4px 0; background: var(--asset); min-width: 2px; } .fill.debt { background: var(--debt); }
+.legend { display: flex; gap: 16px; font-size: 13px; color: var(--ink2); margin-bottom: 12px; } .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; background: var(--asset); } .legend i.debt { background: var(--debt); }
+.chart { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.grid { stroke: var(--line); } .cross { stroke: var(--axis); } .tick { fill: var(--ink2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.line { fill: none; stroke: var(--asset); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; } .dot { fill: var(--asset); stroke: var(--card); stroke-width: 2; }
+.tip { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 6px; } .tip strong { font-size: 19px; } .tip span { color: var(--ink2); font-size: 14px; }
+.chart:focus { outline: none; } .chart:focus-visible { outline: 3px solid var(--asset); border-radius: 6px; }
+details summary { cursor: pointer; font-size: 14px; color: var(--ink2); padding: 10px 0; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; } th, td { padding: 7px 0; text-align: right; border-top: 1px solid var(--line); } th:first-child, td:first-child { text-align: left; }
+nav { position: fixed; inset: auto 0 0; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+nav > div { max-width: 720px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); }
+nav a { display: grid; place-items: center; gap: 2px; padding: 7px 0 8px; color: var(--ink2); text-decoration: none; font-size: 12px; } nav a[aria-current] { color: var(--ink); font-weight: 650; } nav a[aria-current] .icon { color: var(--btn); }
+nav a:focus-visible { outline-offset: -3px; }
+dialog { width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ink); padding: 20px; }
+dialog::backdrop { background: rgba(0,0,0,.5); }
+#toast { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); background: var(--ink); color: var(--page); border-radius: 10px; padding: 10px 14px; font-size: 14px; } #toast:empty { display: none; }
+.start { max-width: 440px; margin: 6vh auto 0; }
+.icon { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; } .head h1 { margin: 0; font-size: 26px; letter-spacing: -.01em; } .head > div { display: flex; gap: 8px; }
+.iconbtn { display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0; border-radius: 50%; border-color: var(--line); }
+.grow { flex: 1; min-width: 0; overflow-wrap: anywhere; } .small { font-size: 13px; margin: 0; }
+.badge { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--tint); flex: none; } .badge.debt { background: var(--tintdebt); }
+.top { background: var(--top); color: #fff; border-radius: 22px; padding: 22px 20px; margin-bottom: 14px; } .top .lbl, .top .figs span { color: #c5d8ea; font-size: 14px; } .top .hero { margin-top: 0; } .delta { font-size: 15px; }
+.top .figs { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 8px 12px; margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.18); } .top .figs span { display: block; font-size: 13px; } .figs strong { font-size: 16px; font-weight: 650; }
+button.light { display: flex; justify-content: center; align-items: center; gap: 8px; width: 100%; margin-top: 18px; background: #fff; color: #123a63; border: 0; }
+.chips { display: flex; gap: 8px; } .chips button { min-height: 40px; padding: 6px 14px; border-radius: 20px; font-size: 14px; border-color: var(--line); } .chips [aria-pressed=true] { background: var(--tint); border-color: var(--asset); }
+.brand { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 18px; background: var(--top); color: #fff; margin-bottom: 14px; } .brand .icon { width: 32px; height: 32px; }
+.start h1 { font-size: 30px; margin-bottom: 4px; }
+.pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .pick button { display: grid; justify-items: start; gap: 8px; text-align: left; padding: 14px; font-size: 14px; overflow-wrap: anywhere; }
+.note { background: var(--page); border-radius: 10px; padding: 10px 12px; font-size: 14px; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<div id="app"><noscript>Diese App braucht JavaScript.</noscript></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module">
+const m_model = (() => {
+// Reines Rechenmodell: kein DOM, kein Speicher, kein Netz. Beträge immer in ganzen Cent.
+const SCHEMA = 1;
+
+const TYPES = {
+  wohnung:   { label: 'Immobilie', side: 'asset', liquid: false },
+  stellplatz:{ label: 'Stellplatz / Wohnwagen', side: 'asset', liquid: false },
+  etf:       { label: 'ETF / Depot', side: 'asset', liquid: true },
+  bausparer: { label: 'Bausparer', side: 'asset', liquid: false },
+  konto:     { label: 'Konto / Tagesgeld', side: 'asset', liquid: true },
+  sonstiges: { label: 'Sonstiger Wert', side: 'asset', liquid: false },
+  kredit:    { label: 'Kredit', side: 'debt', liquid: false },
+  schuld:    { label: 'Sonstige Schuld', side: 'debt', liquid: false },
+};
+const KINDS = { kosten: 'Laufende Kosten', rate: 'Kreditraten', sparen: 'Sparen' };
+const INTERVALS = { 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' };
+
+/** Eigene Kategorie schlägt die Standardbezeichnung. */
+const labelOf = (p) => p.category || TYPES[p.type].label;
+const THEMES = { system: 'Wie das Gerät', light: 'Hell', dark: 'Dunkel' };
+const LOCK_MINUTES = { 1: '1 Minute', 5: '5 Minuten', 15: '15 Minuten' };
+const sideOf = (p) => TYPES[p.type].side;
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
+const emptyState = () => ({ schema: SCHEMA, positions: [], flows: [], sample: false, lastBackup: null, changed: false, settings: { theme: 'system', lock: 5, hide: false } });
+
+// ---- Datum (immer lokales Datum als JJJJ-MM-TT) ----
+const pad = (n) => String(n).padStart(2, '0');
+const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const today = () => iso(new Date());
+function isDate(s) {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const [y, m, d] = s.split('-').map(Number);
+  return y >= 1900 && iso(new Date(y, m - 1, d)) === s;
+}
+function yearBefore(s) {
+  const [y, m, d] = s.split('-').map(Number);
+  return m === 2 && d === 29 ? `${y - 1}-02-28` : `${y - 1}-${pad(m)}-${pad(d)}`;
+}
+const fmtDate = (s) => s.split('-').reverse().join('.');
+
+// ---- Beträge ----
+function parseAmount(text) {
+  let s = String(text).replace(/[\s\u00a0€]/g, '');
+  if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(s)) s = s.replace(/\./g, '');
+  else if (!/^\d+([.,]\d{1,2})?$/.test(s)) return null;
+  const [e, c = ''] = s.replace(',', '.').split('.');
+  const cents = Number(e) * 100 + Number(c.padEnd(2, '0'));
+  return cents <= 1e13 ? cents : null;
+}
+const nf0 = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+const nf2 = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+const eur = (c) => nf0.format(Math.round(c / 100) || 0);
+const eur2 = (c) => nf2.format(c / 100);
+const amountInput = (c) => (c / 100).toLocaleString('de-DE', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+
+// ---- Auswertung ----
+/** Letzter bekannter Wert am Stichtag, sonst null. values ist nach Datum sortiert. */
+function valueAt(p, date) {
+  let v = null;
+  for (const x of p.values) { if (x.date > date) break; v = x.cents; }
+  return v;
+}
+function totals(state, date) {
+  const t = { assets: 0, debts: 0, liquid: 0 };
+  for (const p of state.positions) {
+    const v = valueAt(p, date) ?? 0;
+    if (sideOf(p) === 'debt') t.debts += v;
+    else { t.assets += v; if (p.liquid) t.liquid += v; }
+  }
+  t.net = t.assets - t.debts;
+  return t;
+}
+/** Veränderung zum Vorjahr – nur wenn alle Positionen schon damals erfasst waren, sonst wäre sie irreführend. */
+function yearChange(state, date) {
+  const before = yearBefore(date);
+  const used = state.positions.filter((p) => valueAt(p, date) !== null);
+  if (!used.length || used.some((p) => valueAt(p, before) === null)) return null;
+  return totals(state, date).net - totals(state, before).net;
+}
+/** Monatsendwerte vom ersten Eintrag bis heute; letzter Punkt ist der heutige Stand. */
+function series(state, date) {
+  const first = state.positions.flatMap((p) => p.values.map((v) => v.date)).filter((d) => d <= date).sort()[0];
+  if (!first) return [];
+  let [y, m] = first.split('-').map(Number);
+  const out = [];
+  for (;;) {
+    const end = iso(new Date(y, m, 0));
+    if (end >= date) break;
+    out.push({ date: end, ...totals(state, end) });
+    if (++m > 12) { m = 1; y++; }
+  }
+  out.push({ date, ...totals(state, date) });
+  return out;
+}
+function linkedDebts(state, id, date) {
+  return state.positions.filter((p) => p.linkedTo === id && sideOf(p) === 'debt').reduce((s, p) => s + (valueAt(p, date) ?? 0), 0);
+}
+const monthly = (f) => f.cents / f.months;
+const flowSum = (flows) => Math.round(flows.reduce((s, f) => s + monthly(f), 0));
+
+// ---- Änderungen (arbeiten auf einer Kopie, die der Aufrufer bereitstellt) ----
+function setValue(p, date, cents) {
+  p.values = [...p.values.filter((v) => v.date !== date), { date, cents }].sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+function removePosition(state, id) {
+  state.positions = state.positions.filter((p) => p.id !== id);
+  state.flows = state.flows.filter((f) => f.positionId !== id);
+  for (const p of state.positions) if (p.linkedTo === id) p.linkedTo = null;
+}
+
+/** Prüft geladene Daten streng, damit ein defektes Backup nie halb übernommen wird. */
+function validate(s) {
+  const ok = (c, msg) => { if (!c) throw new Error('Datenformat ungültig: ' + msg); };
+  const cents = (c) => Number.isSafeInteger(c) && c >= 0;
+  ok(s && typeof s === 'object', 'kein Datensatz');
+  if (s.schema > SCHEMA) throw new Error('Diese Daten stammen aus einer neueren App-Version.');
+  ok(s.schema === SCHEMA, 'Version');
+  ok(Array.isArray(s.positions) && Array.isArray(s.flows), 'Listen');
+  const ids = new Set();
+  for (const p of s.positions) {
+    ok(p && typeof p.id === 'string' && !ids.has(p.id), 'Position'); ids.add(p.id);
+    ok(Object.hasOwn(TYPES, p.type) && typeof p.name === 'string' && typeof p.liquid === 'boolean' && typeof p.category === 'string' && typeof p.note === 'string', 'Position');
+    ok(Array.isArray(p.values) && p.values.every((v, i) => isDate(v.date) && cents(v.cents) && (!i || p.values[i - 1].date < v.date)), 'Werte');
+  }
+  for (const p of s.positions) ok(p.linkedTo === null || ids.has(p.linkedTo), 'Verknüpfung');
+  for (const f of s.flows) ok(f && typeof f.id === 'string' && typeof f.name === 'string' && ids.has(f.positionId) && Object.hasOwn(KINDS, f.kind) && Object.hasOwn(INTERVALS, f.months) && cents(f.cents), 'Zahlung');
+  ok(s.settings && Object.hasOwn(THEMES, s.settings.theme) && Object.hasOwn(LOCK_MINUTES, s.settings.lock) && typeof s.settings.hide === 'boolean', 'Einstellungen');
+  ok(s.lastBackup === null || isDate(s.lastBackup), 'Backup-Datum');
+  return s;
+}
+
+function toCsv(state) {
+  // Führende Formelzeichen entschärfen, damit Excel Namen nicht ausführt.
+  const q = (v) => { let s = String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  const num = (c) => (c / 100).toFixed(2).replace('.', ',');
+  const rows = [['Art', 'Position', 'Typ', 'Bezeichnung', 'Datum/Rhythmus', 'Betrag EUR'].map(q).join(';')];
+  for (const p of state.positions) for (const v of p.values)
+    rows.push([q(sideOf(p) === 'debt' ? 'Schuld' : 'Vermögen'), q(p.name), q(labelOf(p)), q('Stand'), q(fmtDate(v.date)), num(v.cents)].join(';'));
+  for (const f of state.flows) {
+    const p = state.positions.find((x) => x.id === f.positionId);
+    rows.push([q(KINDS[f.kind]), q(p.name), q(labelOf(p)), q(f.name), q(INTERVALS[f.months]), num(f.cents)].join(';'));
+  }
+  return '\ufeff' + rows.join('\r\n') + '\r\n';
+}
+
+return { SCHEMA, TYPES, KINDS, INTERVALS, labelOf, THEMES, LOCK_MINUTES, sideOf, newId, emptyState, iso, today, isDate, yearBefore, fmtDate, parseAmount, eur, eur2, amountInput, valueAt, totals, yearChange, series, linkedDebts, monthly, flowSum, setValue, removePosition, validate, toCsv };
+})();
+const m_crypto = (() => {
+// Verschlüsselung mit den eingebauten Browser-Funktionen (Web Crypto), keine Fremdbibliothek.
+// Passwort -> PBKDF2-SHA256 -> AES-256-GCM. Der Kopf der Datei ist mit authentifiziert.
+const FORMAT = 'finanztool-tresor';
+const ITERATIONS = 600_000;
+const enc = new TextEncoder();
+const b64 = (u8) => { let s = ''; for (const b of u8) s += String.fromCharCode(b); return btoa(s); };
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+class WrongPassword extends Error { constructor() { super('Passwort falsch oder Datei beschädigt.'); } }
+
+async function derive(password, salt, iter) {
+  const raw = await crypto.subtle.importKey('raw', enc.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, raw, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+const aad = (h) => enc.encode(JSON.stringify([h.format, h.v, h.kdf, h.iter, h.salt]));
+
+/** Neuer Schlüssel mit neuem Zufalls-Salt. Der Schlüssel ist nicht exportierbar. */
+async function newSession(password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  return { key: await derive(password, salt, ITERATIONS), salt: b64(salt), iter: ITERATIONS };
+}
+async function seal(session, data) {
+  const h = { format: FORMAT, v: 1, kdf: 'PBKDF2-SHA256', iter: session.iter, salt: session.salt };
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad(h) }, session.key, enc.encode(JSON.stringify(data)));
+  return { ...h, iv: b64(iv), ct: b64(new Uint8Array(ct)) };
+}
+function checkEnvelope(e) {
+  const ok = e && e.format === FORMAT && e.v === 1 && e.kdf === 'PBKDF2-SHA256' &&
+    Number.isInteger(e.iter) && e.iter >= ITERATIONS && e.iter <= 10_000_000 &&
+    [e.salt, e.iv, e.ct].every((x) => typeof x === 'string');
+  if (!ok) throw new Error('Das ist keine gültige Backup-Datei dieser App.');
+  return e;
+}
+async function unseal(session, e) {
+  let plain;
+  try { plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(e.iv), additionalData: aad(e) }, session.key, unb64(e.ct)); }
+  catch { throw new WrongPassword(); }
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+async function open(password, envelope) {
+  const e = checkEnvelope(envelope);
+  let salt;
+  try { salt = unb64(e.salt); } catch { throw new WrongPassword(); }
+  const session = { key: await derive(password, salt, e.iter), salt: e.salt, iter: e.iter };
+  return { session, data: await unseal(session, e) };
+}
+
+return { ITERATIONS, WrongPassword, newSession, seal, checkEnvelope, unseal, open };
+})();
+const m_store = (() => {
+// Speichert ausschließlich den verschlüsselten Datensatz in IndexedDB.
+let dbp;
+const db = () => (dbp ??= new Promise((res, rej) => {
+  const r = indexedDB.open('finanztool', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('tresor');
+  r.onsuccess = () => res(r.result);
+  r.onerror = () => rej(r.error);
+}).catch((e) => { dbp = undefined; throw e; }));
+
+class Conflict extends Error { constructor() { super('Die Daten wurden in einem anderen Fenster geändert. Bitte neu entsperren.'); } }
+
+async function load() {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const r = d.transaction('tresor').objectStore('tresor').get('aktuell');
+    r.onsuccess = () => res(r.result ?? null);
+    r.onerror = () => rej(r.error);
+  });
+}
+/** Schreibt nur, wenn seit dem Laden niemand anderes geschrieben hat. rev === null überschreibt bewusst. */
+async function save(envelope, rev) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const tx = d.transaction('tresor', 'readwrite', { durability: 'strict' });
+    const s = tx.objectStore('tresor');
+    const next = crypto.randomUUID();
+    let err;
+    const g = s.get('aktuell');
+    g.onsuccess = () => {
+      if (rev !== null && g.result?.rev !== rev) { err = new Conflict(); tx.abort(); return; }
+      s.put({ envelope, rev: next }, 'aktuell');
+    };
+    tx.oncomplete = () => res(next);
+    tx.onabort = tx.onerror = () => rej(err ?? tx.error ?? new Error('Speichern fehlgeschlagen.'));
+  });
+}
+async function wipe() {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const tx = d.transaction('tresor', 'readwrite');
+    tx.objectStore('tresor').clear();
+    tx.oncomplete = () => res();
+    tx.onerror = () => rej(tx.error);
+  });
+}
+
+return { Conflict, load, save, wipe };
+})();
+const m_demo = (() => {
+// Frei erfundene Beispieldaten, relativ zum heutigen Datum.
+const { emptyState, iso } = m_model;
+
+function demoState(now = new Date()) {
+  const s = emptyState();
+  s.sample = true;
+  const N = 13; // Quartalswerte über drei Jahre
+  const dates = Array.from({ length: N }, (_, i) => iso(new Date(now.getFullYear(), now.getMonth() - (N - 1 - i) * 3, 1)));
+  const etf = [18200, 20100, 21900, 21300, 24600, 27400, 28100, 31900, 30700, 34800, 38200, 40100, 43500];
+  const pos = (id, type, name, liquid, f, linkedTo = null) =>
+    s.positions.push({ id, type, name, liquid, linkedTo, category: '', note: '', values: dates.map((date, i) => ({ date, cents: f(i) })).filter((v) => v.cents !== null).map((v) => ({ ...v, cents: Math.round(v.cents * 100) })) });
+  pos('demo-wohnung', 'wohnung', 'Wohnung', false, (i) => (i % 4 ? null : 340000 + i * 1250));
+  pos('demo-etf', 'etf', 'Welt-ETF', true, (i) => etf[i]);
+  pos('demo-bausparer', 'bausparer', 'Bausparer', false, (i) => 9000 + i * 750);
+  pos('demo-stellplatz', 'stellplatz', 'Stellplatz Bodensee', false, (i) => (i % 4 ? null : 14000 - i * 250));
+  pos('demo-kredit', 'kredit', 'Wohnungskredit', false, (i) => 238000 - i * 1650, 'demo-wohnung');
+  const flow = (id, positionId, name, kind, eur, months) => s.flows.push({ id, positionId, name, kind, cents: eur * 100, months });
+  flow('d1', 'demo-wohnung', 'Hausgeld', 'kosten', 290, 1);
+  flow('d2', 'demo-wohnung', 'Grundsteuer', 'kosten', 96, 3);
+  flow('d3', 'demo-stellplatz', 'Pacht', 'kosten', 1800, 12);
+  flow('d4', 'demo-stellplatz', 'Versicherung Wohnwagen', 'kosten', 240, 12);
+  flow('d5', 'demo-kredit', 'Kreditrate', 'rate', 1050, 1);
+  flow('d6', 'demo-etf', 'Sparplan', 'sparen', 400, 1);
+  flow('d7', 'demo-bausparer', 'Sparrate', 'sparen', 250, 1);
+  return s;
+}
+
+return { demoState };
+})();
+const m_chart = (() => {
+const { fmtDate } = m_model;
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs, text) => {
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (text !== undefined) n.textContent = text;
+  return n;
+};
+function ticks(lo, hi) {
+  const raw = Math.max(hi - lo, 100_00) / 3, p = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((x) => x * p).find((x) => x >= raw);
+  const out = [];
+  for (let v = Math.floor(lo / step) * step; ; v += step) { out.push(v); if (v >= hi) return out; }
+}
+const short = (c, max) => (max >= 10_000_00 ? (c / 100_000).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' Tsd.' : (c / 100).toLocaleString('de-DE'));
+
+/** Linie mit Fadenkreuz (Finger, Maus, Pfeiltasten). Der gewählte Wert steht über dem Diagramm. */
+function lineChart(points, width, { name, eur, hide }) {
+  const H = 200, L = hide ? 8 : 62, R = 14, T = 12, B = 26, W = Math.max(280, width);
+  const vals = points.map((p) => p.net), ys = ticks(Math.min(...vals), Math.max(...vals));
+  const t = points.map((p) => Date.parse(p.date));
+  const x = (i) => L + ((t[i] - t[0]) / (t.at(-1) - t[0])) * (W - L - R);
+  const y = (v) => T + (1 - (v - ys[0]) / (ys.at(-1) - ys[0])) * (H - T - B);
+  const last = points.length - 1;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', tabindex: 0,
+    'aria-label': `${name}: von ${eur(vals[0])} am ${fmtDate(points[0].date)} bis ${eur(vals[last])} am ${fmtDate(points[last].date)}` });
+  const max = Math.max(...ys.map(Math.abs));
+  for (const v of ys) {
+    svg.append(el('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'grid' }));
+    if (!hide) svg.append(el('text', { x: L - 8, y: y(v) + 4, class: 'tick', 'text-anchor': 'end' }, short(v, max)));
+  }
+  const label = (i, anchor) => svg.append(el('text', { x: x(i), y: H - 6, class: 'tick', 'text-anchor': anchor }, points[i].date.slice(5, 7) + '/' + points[i].date.slice(0, 4)));
+  label(0, 'start'); label(last, 'end');
+  svg.append(el('path', { d: points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.net).toFixed(1)}`).join(''), class: 'line' }));
+  const cross = el('line', { y1: T, y2: H - B, class: 'cross', visibility: 'hidden' });
+  const dot = el('circle', { r: 5, class: 'dot' });
+  svg.append(cross, dot);
+
+  const wrap = document.createElement('div'); wrap.className = 'chartwrap';
+  const tip = document.createElement('div'); tip.className = 'tip';
+  tip.setAttribute('aria-live', 'polite');
+  wrap.append(tip, svg);
+  let cur = last;
+  const show = (i, active) => {
+    cur = i;
+    dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(points[i].net));
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i));
+    cross.setAttribute('visibility', active ? 'visible' : 'hidden');
+    const b = document.createElement('strong'); b.textContent = eur(points[i].net);
+    const s = document.createElement('span'); s.textContent = fmtDate(points[i].date);
+    tip.replaceChildren(b, s);
+  };
+  const at = (e) => {
+    const r = svg.getBoundingClientRect(), px = ((e.clientX - r.left) / r.width) * W;
+    let best = 0;
+    for (let i = 1; i <= last; i++) if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i;
+    show(best, true);
+  };
+  svg.addEventListener('pointerdown', at);
+  svg.addEventListener('pointermove', at);
+  svg.addEventListener('pointerleave', () => show(last, false));
+  svg.addEventListener('blur', () => show(last, false));
+  svg.addEventListener('keydown', (e) => {
+    const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (d) { e.preventDefault(); show(Math.min(last, Math.max(0, cur + d)), true); }
+  });
+  show(last, false);
+  return wrap;
+}
+
+return { lineChart };
+})();
+const m_ui = (() => {
+const M = m_model;
+const C = m_crypto;
+const S = m_store;
+const { demoState } = m_demo;
+const { lineChart } = m_chart;
+
+const PREVIEW = document.documentElement.dataset.vorschau !== undefined; // Vorschau speichert grundsätzlich nichts
+const $app = document.getElementById('app'), $toast = document.getElementById('toast');
+
+// Entschlüsselte Daten und Schlüssel leben nur hier im Arbeitsspeicher.
+let state = null, session = null, rev = null, demo = false, storageOk = true;
+let lastActive = Date.now(), queue = Promise.resolve(), waitingSw = null;
+
+// ---------- Helfer ----------
+/** Baut Elemente nur über textContent/append: eingegebene Namen können nie als HTML laufen. */
+function h(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else if (k in n && k !== 'list') n[k] = v;
+    else n.setAttribute(k, v);
+  }
+  n.append(...kids.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false));
+  return n;
+}
+let toastTimer;
+function toast(msg) { $toast.textContent = msg; clearTimeout(toastTimer); toastTimer = setTimeout(() => ($toast.textContent = ''), 4500); }
+const btn = (text, onclick, className = '') => h('button', { type: 'button', className, onclick }, text);
+const field = (label, input, hint) => h('label', null, label, input, hint && h('span', { className: 'hint' }, hint));
+const check = (label, input) => h('label', { className: 'check' }, input, h('span', null, label));
+const select = (opts, value) => { const s = h('select', null, Object.entries(opts).map(([v, t]) => h('option', { value: v }, t))); s.value = value; return s; };
+const pw = (auto) => h('input', { type: 'password', autocomplete: auto, required: true });
+const amount = (cents) => h('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', required: true, placeholder: 'z. B. 1.250,50', value: cents === undefined ? '' : M.amountInput(cents) });
+const dateInput = (v = M.today()) => h('input', { type: 'date', max: M.today(), required: true, value: v });
+
+function readAmount(input) {
+  const c = M.parseAmount(input.value);
+  if (c === null) throw new Error('Bitte einen Betrag eingeben, z. B. 1.250,50 (ohne Minuszeichen).');
+  return c;
+}
+function readDate(input) {
+  if (!M.isDate(input.value)) throw new Error('Bitte ein gültiges Datum wählen.');
+  if (input.value > M.today()) throw new Error('Das Datum darf nicht in der Zukunft liegen.');
+  return input.value;
+}
+function readName(input) { const s = input.value.trim(); if (!s) throw new Error('Bitte einen Namen eingeben.'); return s; }
+function readNewPassword(a, b) {
+  if ([...a.value].length < 12) throw new Error('Bitte mindestens 12 Zeichen verwenden.');
+  if (a.value !== b.value) throw new Error('Die Passwörter stimmen nicht überein.');
+  return a.value;
+}
+
+/** Formular mit Fehleranzeige und Schutz vor Doppelklick. */
+function form(kids, submitText, onsubmit, extra, danger) {
+  const err = h('p', { className: 'error', role: 'alert', hidden: true });
+  const go = h('button', { type: 'submit', className: danger ? 'danger' : 'primary' }, submitText);
+  return h('form', { noValidate: true, onsubmit: async (e) => {
+    e.preventDefault();
+    if (go.disabled) return;
+    go.disabled = true; err.hidden = true; go.textContent = 'Einen Moment …';
+    try { await onsubmit(); }
+    catch (x) { err.textContent = x.message || 'Unbekannter Fehler.'; err.hidden = false; err.scrollIntoView({ block: 'nearest' }); }
+    finally { go.disabled = false; go.textContent = submitText; }
+  } }, kids, err, h('div', { className: 'row2' }, extra, go));
+}
+function dialog(title, kids, submitText, onsubmit, danger) {
+  const d = h('dialog', { 'aria-label': title });
+  d.append(h('h1', null, title), form(kids, submitText, async () => { await onsubmit(); d.close(); }, btn('Abbrechen', () => d.close()), danger));
+  d.addEventListener('close', () => d.remove());
+  document.body.append(d);
+  d.showModal();
+}
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = h('a', { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+function pickFile() {
+  return new Promise((res) => {
+    const i = h('input', { type: 'file', hidden: true, onchange: () => { res(i.files[0] ?? null); i.remove(); }, oncancel: () => { res(null); i.remove(); } });
+    document.body.append(i); i.click();
+  });
+}
+async function readBackup() {
+  const f = await pickFile();
+  if (!f) return null;
+  try {
+    if (f.size > 20_000_000) throw 0;
+    return C.checkEnvelope(JSON.parse(await f.text()));
+  } catch { toast('Das ist keine gültige Backup-Datei dieser App.'); return null; }
+}
+
+// ---------- Symbole ----------
+const ICONS = {
+  home: 'M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-6h4v6', wohnung: 'M5 21V4h10v17M15 9h4v12M3 21h18M8.5 8h3M8.5 12h3M8.5 16h3',
+  stellplatz: 'M3 16V8a2 2 0 0 1 2-2h11a4 4 0 0 1 4 4v6h1.5M3 16h3M10 16h10M8 18.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4M6 9.5h5v2.5H6zM14 9.5h3V16',
+  etf: 'M4 19h16M5 15l4.5-5 4 3L20 6M15.5 6H20v4.5', bausparer: 'M4 11 12 5l8 6M6 10v9h12v-9M12 11.5v5M9.5 14h5',
+  konto: 'M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 7l12-3v3M16.5 13.5h.01', sonstiges: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',
+  kredit: 'M3 6h18v12H3zM3 10h18M6.5 14.5h4', schuld: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+  liste: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', wiederholen: 'M4 11a7 7 0 0 1 12-4.5L19 9M19 4v5h-5M20 13a7 7 0 0 1-12 4.5L5 15M5 20v-5h5',
+  mehr: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4M9 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4',
+  auge: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6', augezu: 'M4 4l16 16M9.5 6A9 9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.7M6.3 7.7A17 17 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4-1M10 10a3 3 0 0 0 4 4',
+  schloss: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', stift: 'M4 20l1-4L16 5l3 3L8 19z', plus: 'M12 5v14M5 12h14',
+};
+function icon(name) {
+  const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'icon'); s.setAttribute('aria-hidden', 'true');
+  p.setAttribute('d', ICONS[name]); s.append(p);
+  return s;
+}
+const badge = (p) => h('span', { className: 'badge' + (M.sideOf(p) === 'debt' ? ' debt' : '') }, icon(p.type));
+const iconBtn = (name, label, onclick) => h('button', { type: 'button', className: 'iconbtn', 'aria-label': label, title: label, onclick }, icon(name));
+/** Beträge in der Anzeige; verborgen, solange das Auge geschlossen ist. */
+const eur = (c) => (state?.settings.hide ? '•••• €' : M.eur(c));
+const eur2 = (c) => (state?.settings.hide ? '•••• €' : M.eur2(c));
+const setting = (patch) => mutate((s) => Object.assign(s.settings, patch), true).catch((e) => toast(e.message));
+
+// ---------- Tresor ----------
+/** Einziger Weg, Daten zu ändern: Kopie ändern, prüfen, verschlüsselt speichern, erst dann übernehmen. */
+function mutate(fn, isBackup = false) {
+  const run = queue.then(async () => {
+    if (!state) throw new Error('Die App ist gesperrt.');
+    const next = structuredClone(state);
+    fn(next);
+    if (!isBackup) next.changed = true;
+    M.validate(next);
+    let env = null;
+    if (!demo) {
+      const s = session;
+      env = await C.seal(s, next);
+      try { rev = await S.save(env, rev); }
+      catch (e) { if (e instanceof S.Conflict) { lock(); toast(e.message); } throw e; }
+      if (session !== s) return env; // zwischenzeitlich gesperrt: gespeichert, aber nicht wieder einblenden
+    }
+    state = next;
+    render();
+    return env;
+  });
+  queue = run.catch(() => {});
+  return run;
+}
+function enter(newState, newSession, newRev, isDemo = false) {
+  state = newState; session = newSession; rev = newRev; demo = isDemo; lastActive = Date.now();
+  if (!isDemo) navigator.storage?.persist?.().catch(() => {});
+  if (location.hash && location.hash !== '#/') location.hash = '#/'; else render();
+  scrollTo(0, 0);
+}
+function lock() {
+  state = session = rev = null; demo = false;
+  document.querySelectorAll('dialog').forEach((d) => d.remove());
+  document.documentElement.dataset.theme = 'system';
+  $app.replaceChildren();
+  start();
+}
+function checkIdle() { if (state && !demo && Date.now() - lastActive > state.settings.lock * 60_000) { lock(); toast('Automatisch gesperrt.'); } }
+for (const ev of ['pointerdown', 'keydown', 'scroll']) addEventListener(ev, () => { checkIdle(); lastActive = Date.now(); }, { passive: true, capture: true });
+setInterval(checkIdle, 10_000);
+document.addEventListener('visibilitychange', () => { document.body.classList.toggle('verdeckt', document.hidden); if (!document.hidden) checkIdle(); });
+
+async function start() {
+  let rec = null;
+  storageOk = !PREVIEW && isSecureContext && !!globalThis.crypto?.subtle;
+  if (storageOk) try { rec = await S.load(); } catch { storageOk = false; }
+  if (state) return;
+  const page = h('div', { className: 'start' }, h('div', { className: 'brand' }, icon('etf')), h('h1', null, 'Finanztool'), h('p', { className: 'muted' }, 'Dein Vermögen im Blick. Verschlüsselt, offline, nur auf deinem Gerät.'));
+  if (rec) page.append(unlockCard(rec));
+  else if (storageOk) page.append(createCard());
+  else page.append(h('div', { className: 'notice' }, PREVIEW ? 'Dies ist die Vorschau. Sie speichert nichts: Bitte nur mit den Beispieldaten ausprobieren.' : 'Hier kann die App nicht sicher speichern. Sie braucht eine https-Adresse und einen Browser mit aktivem Speicher (kein privates Fenster).'));
+  page.append(h('div', { className: 'stack' },
+    btn('Demo ansehen (speichert nichts)', () => enter(demoState(), null, null, true), rec || storageOk ? '' : 'primary'),
+    storageOk && btn('Backup wiederherstellen', () => restore(!!rec)),
+    rec && btn('Passwort vergessen: alles löschen', wipeDialog, 'link danger')));
+  $app.replaceChildren(page);
+  page.querySelector('input')?.focus();
+}
+function unlockCard(rec) {
+  const p = pw('current-password');
+  return h('div', { className: 'card' }, h('h2', null, 'Entsperren'), form([field('Passwort', p)], 'Entsperren', async () => {
+    const r = await C.open(p.value, rec.envelope);
+    // Frisch lesen: Ein anderes Fenster könnte inzwischen gespeichert haben.
+    const now = await S.load();
+    if (now?.rev !== rec.rev) { await start(); throw new S.Conflict(); }
+    enter(M.validate(r.data), r.session, rec.rev);
+  }));
+}
+function createCard() {
+  const a = pw('new-password'), b = pw('new-password');
+  const sample = h('input', { type: 'checkbox', checked: true }), know = h('input', { type: 'checkbox' });
+  return h('div', { className: 'card' }, h('h2', null, 'Neu anlegen'),
+    h('p', { className: 'muted' }, 'Deine Daten werden mit diesem Passwort verschlüsselt und bleiben auf diesem Gerät.'),
+    form([field('Passwort', a, 'Mindestens 12 Zeichen. Gut sind fünf oder mehr zufällige Wörter.'), field('Passwort wiederholen', b),
+      check('Mit erfundenen Beispieldaten starten', sample),
+      check('Mir ist klar: Ohne Passwort sind die Daten unwiederbringlich verloren.', know)], 'Anlegen', async () => {
+      const pass = readNewPassword(a, b);
+      if (!know.checked) throw new Error('Bitte den Hinweis zum Passwort bestätigen.');
+      if (await S.load()) { await start(); throw new S.Conflict(); }
+      const s = await C.newSession(pass), st = sample.checked ? demoState() : M.emptyState();
+      enter(st, s, await S.save(await C.seal(s, st), null));
+    }));
+}
+async function restore(replaces) {
+  const env = await readBackup();
+  if (!env) return;
+  const p = pw('current-password');
+  dialog('Backup wiederherstellen', [
+    replaces && h('p', { className: 'notice' }, 'Das ersetzt alle Daten, die jetzt in der App gespeichert sind.'),
+    field('Passwort des Backups', p, 'Es gilt das Passwort von damals, als das Backup entstand.')],
+  replaces ? 'Daten ersetzen' : 'Wiederherstellen', async () => {
+    const r = await C.open(p.value, env);
+    const st = M.validate(r.data);
+    enter(st, r.session, await S.save(await C.seal(r.session, st), null));
+    toast('Backup wiederhergestellt.');
+  });
+}
+function wipeDialog() {
+  const t = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none' });
+  dialog('Alles löschen', [h('p', null, 'Alle Daten in dieser App werden gelöscht. Deine Backup-Dateien bleiben erhalten.'), field('Zur Bestätigung „löschen“ eintippen', t)], 'Endgültig löschen', async () => {
+    if (t.value.trim().toLowerCase() !== 'löschen') throw new Error('Bitte „löschen“ eintippen.');
+    await S.wipe(); lock(); toast('Alle Daten gelöscht.');
+  }, true);
+}
+async function backup() {
+  try {
+    const env = await mutate((s) => { s.lastBackup = M.today(); s.changed = false; }, true);
+    if (!session) return;
+    M.validate(await C.unseal(session, env)); // Selbsttest vor dem Herausgeben
+    download(`finanztool-backup-${M.today()}.json`, JSON.stringify(env), 'application/json');
+    toast('Backup erstellt. Kopiere es am besten auf ein zweites Gerät.');
+  } catch (e) { toast(e.message); }
+}
+async function checkBackup() {
+  const env = await readBackup();
+  if (!env) return;
+  const p = pw('current-password');
+  dialog('Backup prüfen', [h('p', { className: 'muted' }, 'Die Datei wird nur gelesen, deine Daten ändern sich nicht.'), field('Passwort des Backups', p)], 'Prüfen', async () => {
+    const s = M.validate((await C.open(p.value, env)).data);
+    toast(`Backup in Ordnung: ${s.positions.length} Positionen, ${s.flows.length} Zahlungen${s.lastBackup ? ', vom ' + M.fmtDate(s.lastBackup) : ''}.`);
+  });
+}
+function changePassword() {
+  const o = pw('current-password'), a = pw('new-password'), b = pw('new-password');
+  dialog('Passwort ändern', [field('Bisheriges Passwort', o), field('Neues Passwort', a, 'Mindestens 12 Zeichen.'), field('Neues Passwort wiederholen', b),
+    h('p', { className: 'muted' }, 'Ältere Backups behalten ihr altes Passwort. Erstelle danach ein neues Backup.')], 'Ändern', async () => {
+    const pass = readNewPassword(a, b);
+    await C.open(o.value, (await S.load()).envelope);
+    const neu = await C.newSession(pass), alt = session;
+    if (!alt) throw new Error('Die App ist gesperrt.');
+    session = neu;
+    try { await mutate(() => {}); } catch (e) { if (session === neu) session = alt; throw e; }
+    toast('Passwort geändert.');
+  });
+}
+
+// ---------- Ansichten ----------
+const TABS = { '': 'Überblick', positionen: 'Positionen', kosten: 'Zahlungen', mehr: 'Mehr' };
+const TAB_ICONS = { '': 'home', positionen: 'liste', kosten: 'wiederholen', mehr: 'mehr' };
+const RANGES = { 1: '1 Jahr', 3: '3 Jahre', 0: 'Alles' };
+let range = '0';
+const head = (title) => h('header', { className: 'head' }, h('h1', null, title), h('div', null,
+  iconBtn(state.settings.hide ? 'augezu' : 'auge', state.settings.hide ? 'Beträge anzeigen' : 'Beträge verbergen', () => setting({ hide: !state.settings.hide })),
+  !demo && iconBtn('schloss', 'App sperren', lock)));
+function render() {
+  if (!state) return;
+  document.documentElement.dataset.theme = state.settings.theme;
+  const [, tab = '', id] = location.hash.split('/');
+  const view = tab === 'positionen' && id ? detail(id) : ({ positionen, kosten, mehr }[tab] ?? overview)();
+  $app.replaceChildren(
+    demo && h('div', { className: 'notice' }, 'Demo: erfundene Zahlen, nichts wird gespeichert.', btn('Demo beenden', lock)),
+    !demo && state.sample && tab !== 'mehr' && h('div', { className: 'notice' }, 'Beispieldaten: Alle Zahlen sind erfunden.', btn('Entfernen', () => (location.hash = '#/mehr'))),
+    waitingSw && h('div', { className: 'notice' }, 'Eine neue App-Version ist bereit.', btn('Jetzt aktualisieren', () => { updating = true; waitingSw.postMessage('aktualisieren'); })),
+    ...[view].flat().filter(Boolean),
+    h('nav', { 'aria-label': 'Hauptmenü' }, h('div', null, Object.entries(TABS).map(([k, t]) => { const a = h('a', { href: '#/' + k }, icon(TAB_ICONS[k]), t); if (k === (tab in TABS ? tab : '')) a.setAttribute('aria-current', 'page'); return a; }))));
+  // Diagramm braucht die echte Breite und entsteht daher erst jetzt.
+  const slot = document.getElementById('verlauf');
+  if (!slot) return;
+  const p = state.positions.find((x) => x.id === id);
+  const pts = p ? p.values.filter((v) => v.date <= M.today()).map((v) => ({ date: v.date, net: v.cents })) : rangePoints();
+  slot.replaceWith(lineChart(pts, slot.clientWidth, { name: p ? p.name : 'Nettovermögen', eur, hide: state.settings.hide }));
+}
+$app.replaceChildren = function (...kids) { Element.prototype.replaceChildren.apply(this, kids.filter(Boolean)); };
+addEventListener('hashchange', () => { document.querySelectorAll('dialog').forEach((d) => d.close()); render(); scrollTo(0, 0); });
+let resizeT, lastW = innerWidth;
+addEventListener('resize', () => { if (innerWidth === lastW) return; lastW = innerWidth; clearTimeout(resizeT); resizeT = setTimeout(render, 150); });
+
+const latest = (p) => p.values.findLast((v) => v.date <= M.today());
+function backupNotice() {
+  if (demo || state.sample || !state.changed || !state.positions.length) return null;
+  const old = !state.lastBackup || (Date.now() - Date.parse(state.lastBackup)) / 864e5 >= 30;
+  return old && h('div', { className: 'notice' }, state.lastBackup ? `Dein letztes Backup ist vom ${M.fmtDate(state.lastBackup)}. ` : 'Du hast noch kein Backup. Geht das Handy verloren, sind die Daten weg.', btn('Backup erstellen', backup));
+}
+function rangePoints() {
+  const all = M.series(state, M.today());
+  if (range === '0') return all;
+  let from = M.today(); for (let i = 0; i < Number(range); i++) from = M.yearBefore(from);
+  const cut = all.filter((p) => p.date >= from);
+  return cut.length > 1 ? cut : all;
+}
+function overview() {
+  if (!state.positions.length) return [head('Überblick'), h('div', { className: 'card' }, h('h2', null, 'Womit möchtest du starten?'), h('p', { className: 'muted' }, 'Du kannst alles später ändern und eigene Kategorien vergeben.'),
+    h('div', { className: 'pick' }, Object.entries(M.TYPES).map(([k, t]) => h('button', { type: 'button', onclick: () => editPosition(null, k) }, icon(k), t.label))))];
+  const d = M.today(), t = M.totals(state, d), ch = M.yearChange(state, d), pts = rangePoints();
+  const rows = state.positions.map((p) => ({ p, v: M.valueAt(p, d) ?? 0, debt: M.sideOf(p) === 'debt' })).sort((a, b) => a.debt - b.debt || b.v - a.v);
+  const max = Math.max(1, ...rows.map((r) => r.v));
+  const fig = (label, c) => h('div', null, h('span', null, label), h('strong', null, eur(c)));
+  return [head('Überblick'), backupNotice(),
+    h('section', { className: 'top' }, h('div', { className: 'lbl' }, 'Nettovermögen'), h('div', { className: 'hero' }, eur(t.net)),
+      h('div', { className: 'delta' }, ch === null ? 'Vermögen minus Schulden' : `${ch >= 0 ? '▲ +' : '▼ −'}${eur(Math.abs(ch))} in 12 Monaten`),
+      h('div', { className: 'figs' }, fig('Frei verfügbar', t.liquid), fig('Gebunden', t.assets - t.liquid), fig('Schulden', t.debts)),
+      h('button', { type: 'button', className: 'light', onclick: quickUpdate }, icon('stift'), 'Werte aktualisieren')),
+    h('div', { className: 'card' }, h('h2', null, 'Entwicklung'),
+      pts.length < 2 ? h('p', { className: 'muted' }, 'Der Verlauf erscheint, sobald Werte von mindestens zwei Zeitpunkten vorliegen.') : [
+        h('div', { className: 'chips', role: 'group', 'aria-label': 'Zeitraum' }, ['1', '3', '0'].map((k) => h('button', { type: 'button', 'aria-pressed': String(range === k), onclick: () => { range = k; render(); } }, RANGES[k]))),
+        h('div', { id: 'verlauf' }),
+        h('details', null, h('summary', null, 'Als Tabelle'), h('table', null, h('thead', null, h('tr', null, ['Stand', 'Vermögen', 'Schulden', 'Netto'].map((x) => h('th', { scope: 'col' }, x)))), h('tbody', null, pts.toReversed().map((p) => h('tr', null, h('td', null, M.fmtDate(p.date)), [p.assets, p.debts, p.net].map((c) => h('td', null, eur(c)))))))),
+        h('p', { className: 'muted small' }, 'Jede Position zählt ab ihrem ersten erfassten Wert.')]),
+    h('div', { className: 'card' }, h('h2', null, 'Aufteilung'), h('div', { className: 'legend' }, h('span', null, h('i'), 'Vermögen'), t.debts > 0 && h('span', null, h('i', { className: 'debt' }), 'Schulden')),
+      rows.map(({ p, v, debt }) => { const f = h('span', { className: 'fill' + (debt ? ' debt' : '') }); f.style.width = (v / max) * 100 + '%'; return h('button', { type: 'button', className: 'bar', onclick: () => (location.hash = '#/positionen/' + p.id) }, badge(p), h('span', { className: 'grow' }, h('span', { className: 'between' }, h('span', null, p.name), h('span', { className: 'num' }, eur(v))), v > 0 && f)); }))];
+}
+function positionen() {
+  const d = M.today(), t = M.totals(state, d);
+  const group = (title, side, sum) => { const ps = state.positions.filter((p) => M.sideOf(p) === side); return ps.length > 0 && h('div', { className: 'card' }, h('h2', null, title), h('ul', { className: 'list' }, ps.map((p) => h('li', null, h('button', { type: 'button', className: 'item', onclick: () => (location.hash = '#/positionen/' + p.id) }, badge(p), h('span', { className: 'grow' }, p.name, h('small', null, `${M.labelOf(p)}${latest(p) ? ' · Stand ' + M.fmtDate(latest(p).date) : ' · noch kein Wert'}`)), h('span', { className: 'num' }, eur(M.valueAt(p, d) ?? 0)))))), h('div', { className: 'sum' }, h('span', null, 'Summe'), h('span', { className: 'num' }, eur(sum)))); };
+  return [head('Positionen'), group('Vermögen', 'asset', t.assets), group('Schulden', 'debt', t.debts), h('div', { className: 'stack' }, btn('Position hinzufügen', () => editPosition(), 'primary'))];
+}
+function detail(id) {
+  const p = state.positions.find((x) => x.id === id), d = M.today();
+  if (!p) return [h('h1', null, 'Position nicht gefunden'), btn('Zur Liste', () => (location.hash = '#/positionen'))];
+  const v = M.valueAt(p, d) ?? 0, debt = M.linkedDebts(state, id, d), target = state.positions.find((x) => x.id === p.linkedTo);
+  const flows = state.flows.filter((f) => f.positionId === id);
+  return [btn('‹ Alle Positionen', () => (location.hash = '#/positionen'), 'link'), h('header', { className: 'head' }, badge(p), h('h1', { className: 'grow' }, p.name)),
+    h('div', { className: 'card' }, h('div', { className: 'muted' }, M.sideOf(p) === 'debt' ? 'Restschuld' : 'Aktueller Wert'), h('div', { className: 'hero' }, eur(v)),
+      h('p', { className: 'muted' }, M.labelOf(p)),
+      debt > 0 && h('p', null, `Dein Anteil: ${eur(v - debt)} (Wert minus ${eur(debt)} Restschuld)`), target && h('p', { className: 'muted' }, `Gehört zu: ${target.name}`),
+      M.sideOf(p) === 'asset' && h('p', { className: 'muted' }, p.liquid ? 'Zählt als frei verfügbar.' : 'Zählt als gebundenes Vermögen.'),
+      p.note && h('p', { className: 'note' }, p.note),
+      h('div', { className: 'row2' }, btn('Neuer Wert', () => editValue(p), 'primary'), btn('Bearbeiten', () => editPosition(p)))),
+    p.values.filter((x) => x.date <= d).length > 1 && h('div', { className: 'card' }, h('h2', null, 'Entwicklung'), h('div', { id: 'verlauf' })),
+    h('div', { className: 'card' }, h('h2', null, 'Werte'), p.values.length ? h('ul', { className: 'list' }, p.values.toReversed().map((x) => h('li', null, h('button', { type: 'button', className: 'item', 'aria-label': `${M.fmtDate(x.date)}, ${eur2(x.cents)}, bearbeiten`, onclick: () => editValue(p, x) }, h('span', null, M.fmtDate(x.date)), h('span', { className: 'num' }, eur2(x.cents)))))) : h('p', { className: 'muted' }, 'Noch keine Werte erfasst.')),
+    h('div', { className: 'card' }, h('h2', null, 'Regelmäßige Zahlungen'), flowList(flows), btn('Zahlung hinzufügen', () => editFlow(null, id)))];
+}
+function flowList(flows, withPos) {
+  return flows.length ? h('ul', { className: 'list' }, flows.map((f) => h('li', null, h('button', { type: 'button', className: 'item', onclick: () => editFlow(f) }, h('span', null, f.name, h('small', null, `${withPos ? state.positions.find((p) => p.id === f.positionId).name + ' · ' : ''}${f.months > 1 ? eur2(f.cents) + ' ' : ''}${M.INTERVALS[f.months]}`)), h('span', { className: 'num' }, eur2(Math.round(M.monthly(f)))))))) : h('p', { className: 'muted' }, 'Keine Zahlungen erfasst.');
+}
+function kosten() {
+  if (!state.positions.length) return [head('Zahlungen'), h('p', null, 'Lege zuerst eine Position an, zu der die Zahlung gehört.')];
+  return [head('Zahlungen'), state.flows.length > 0 && h('section', { className: 'top' }, h('div', { className: 'lbl' }, 'Gesamt pro Monat'), h('div', { className: 'hero' }, eur(M.flowSum(state.flows))), h('div', { className: 'figs' }, Object.entries(M.KINDS).map(([k, t]) => h('div', null, h('span', null, t), h('strong', null, eur(M.flowSum(state.flows.filter((f) => f.kind === k)))))))),
+    h('p', { className: 'muted' }, 'Alle Beträge sind auf den Monat umgerechnet.'),
+    Object.entries(M.KINDS).map(([k, title]) => { const fs = state.flows.filter((f) => f.kind === k); return fs.length > 0 && h('div', { className: 'card' }, h('h2', null, title), flowList(fs, true), h('div', { className: 'sum' }, h('span', null, 'Pro Monat'), h('span', { className: 'num' }, eur2(M.flowSum(fs))))); }),
+    h('div', { className: 'stack' }, btn('Zahlung hinzufügen', () => editFlow(), 'primary'))].flat();
+}
+function mehr() {
+  const plain = (what, fn) => dialog(`${what}-Export`, [h('p', { className: 'notice' }, 'Diese Datei ist nicht verschlüsselt. Jeder, der sie öffnet, sieht deine Daten.')], 'Trotzdem exportieren', fn);
+  const s = state.settings, theme = select(M.THEMES, s.theme), wait = select(M.LOCK_MINUTES, String(s.lock));
+  theme.addEventListener('change', () => setting({ theme: theme.value }));
+  wait.addEventListener('change', () => setting({ lock: Number(wait.value) }));
+  return [head('Mehr'),
+    !demo && state.sample && h('div', { className: 'card' }, h('h2', null, 'Beispieldaten'), h('p', { className: 'muted' }, 'Entfernt alle Positionen und Zahlungen, auch selbst ergänzte. Danach startest du leer.'), btn('Beispieldaten entfernen', () => dialog('Beispieldaten entfernen?', [h('p', null, 'Alle aktuellen Einträge werden gelöscht. Dein Passwort bleibt gleich.')], 'Entfernen', () => mutate((s) => Object.assign(s, M.emptyState())), true))),
+    !demo && h('div', { className: 'card' }, h('h2', null, 'Backup'), h('p', { className: 'muted' }, state.lastBackup ? `Zuletzt am ${M.fmtDate(state.lastBackup)}${state.changed ? ', seitdem geändert' : ', aktuell'}.` : 'Noch kein Backup erstellt.'), h('div', { className: 'stack' }, btn('Verschlüsseltes Backup erstellen', backup, 'primary'), btn('Backup prüfen', checkBackup), btn('Backup wiederherstellen', () => restore(true)))),
+    h('div', { className: 'card' }, h('h2', null, 'Darstellung'), field('Farben', theme)),
+    h('div', { className: 'card' }, h('h2', null, 'Export'), h('div', { className: 'stack' },
+      btn('Als CSV (Excel)', () => plain('CSV', () => download(`finanztool-${M.today()}.csv`, M.toCsv(state), 'text/csv'))),
+      btn('Als JSON', () => plain('JSON', () => download(`finanztool-klartext-${M.today()}.json`, JSON.stringify(state, null, 2), 'application/json'))))),
+    !demo && h('div', { className: 'card' }, h('h2', null, 'Sicherheit'), field('Automatisch sperren nach', wait), h('div', { className: 'stack' }, btn('Jetzt sperren', lock), btn('Passwort ändern', changePassword), btn('Alle Daten löschen', wipeDialog, 'danger'))),
+    h('p', { className: 'muted' }, 'Version 0.1.0, Stufe 1. Restschuld und Bausparstand trägst du noch selbst ein, die Berechnung folgt in Stufe 2.')];
+}
+
+// ---------- Eingabemasken ----------
+/** Monatsroutine: alle Werte auf einmal, leere Felder bleiben unverändert. */
+function quickUpdate() {
+  const date = dateInput(), rows = state.positions.map((p) => ({ p, input: h('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', placeholder: state.settings.hide ? '••••' : 'bisher ' + M.amountInput(M.valueAt(p, M.today()) ?? 0) }) }));
+  dialog('Werte aktualisieren', [h('p', { className: 'muted' }, 'Trage nur ein, was sich geändert hat. Leere Felder bleiben, wie sie sind.'), field('Stand vom', date), rows.map(({ p, input }) => field(`${p.name} in €`, input))], 'Speichern', async () => {
+    const d = readDate(date), neu = [];
+    for (const { p, input } of rows) {
+      if (!input.value.trim()) continue;
+      const cents = M.parseAmount(input.value);
+      if (cents === null) { input.focus(); throw new Error(`${p.name}: Bitte einen Betrag wie 1.250,50 eingeben.`); }
+      neu.push([p.id, cents]);
+    }
+    if (!neu.length) throw new Error('Du hast noch keinen Wert eingetragen.');
+    await mutate((s) => { for (const [id, c] of neu) M.setValue(s.positions.find((x) => x.id === id), d, c); });
+    toast(neu.length === 1 ? '1 Wert aktualisiert.' : `${neu.length} Werte aktualisiert.`);
+  });
+}
+function editPosition(p, startType = 'wohnung') {
+  const type = select(Object.fromEntries(Object.entries(M.TYPES).map(([k, t]) => [k, t.label])), p?.type ?? startType);
+  const name = h('input', { type: 'text', maxLength: 60, autocomplete: 'off', value: p?.name ?? '' });
+  const liquid = h('input', { type: 'checkbox', checked: p?.liquid ?? M.TYPES[type.value].liquid });
+  const category = h('input', { type: 'text', maxLength: 40, autocomplete: 'off', value: p?.category ?? '', placeholder: 'z. B. Gold, Auto, Privatdarlehen' });
+  const note = h('input', { type: 'text', maxLength: 300, autocomplete: 'off', value: p?.note ?? '' });
+  const link = select({ '': 'Keine Verknüpfung', ...Object.fromEntries(state.positions.filter((x) => M.sideOf(x) === 'asset' && x.id !== p?.id).map((x) => [x.id, x.name])) }, p?.linkedTo ?? '');
+  const val = amount(), date = dateInput();
+  const liquidRow = check('Frei verfügbar (könnte ich kurzfristig nutzen)', liquid), linkRow = field('Finanziert', link);
+  const sync = () => { const debt = M.TYPES[type.value].side === 'debt'; liquidRow.hidden = debt; linkRow.hidden = !debt; };
+  type.addEventListener('change', () => { liquid.checked = M.TYPES[type.value].liquid; sync(); });
+  sync();
+  // Vermögen kann beim Bearbeiten nicht zur Schuld werden (und umgekehrt): Das würde den ganzen Verlauf umdrehen.
+  if (p) for (const o of type.options) o.disabled = M.TYPES[o.value].side !== M.sideOf(p);
+  const kids = [field('Art', type), field('Name', name), liquidRow, linkRow];
+  if (!p) kids.push(field('Aktueller Wert oder Restschuld in €', val), field('Stand vom', date));
+  kids.push(h('details', { open: !!(p?.category || p?.note) }, h('summary', null, 'Eigene Kategorie und Notiz'), field('Eigene Kategorie', category, 'Ersetzt die Bezeichnung der Art.'), field('Notiz', note)));
+  if (p) kids.push(btn('Position löschen', () => dialog(`„${p.name}“ löschen?`, [h('p', null, 'Auch alle Werte und Zahlungen dieser Position werden gelöscht. Bei einem Verkauf trage besser den Wert 0 ein, dann bleibt der Verlauf erhalten.')], 'Löschen', async () => { await mutate((s) => M.removePosition(s, p.id)); location.hash = '#/positionen'; document.querySelectorAll('dialog').forEach((d) => d.close()); }, true), 'link danger'));
+  dialog(p ? 'Position bearbeiten' : 'Position hinzufügen', kids, 'Speichern', async () => {
+    const debt = M.TYPES[type.value].side === 'debt';
+    const base = { type: type.value, name: readName(name), category: category.value.trim(), note: note.value.trim(), liquid: !debt && liquid.checked, linkedTo: debt && link.value ? link.value : null };
+    const first = p ? null : { date: readDate(date), cents: readAmount(val) };
+    await mutate((s) => { if (p) Object.assign(s.positions.find((x) => x.id === p.id), base); else s.positions.push({ id: M.newId(), ...base, values: [first] }); });
+  });
+}
+function editValue(p, old) {
+  const val = amount(old?.cents), date = dateInput(old?.date);
+  const kids = [field(M.sideOf(p) === 'debt' ? 'Restschuld in €' : 'Wert in €', val), field('Stand vom', date, 'Ein vorhandener Wert an diesem Tag wird ersetzt.')];
+  if (old) kids.push(btn('Diesen Wert löschen', async (e) => { const d = e.target.closest('dialog'); try { await mutate((s) => { const q = s.positions.find((x) => x.id === p.id); q.values = q.values.filter((v) => v.date !== old.date); }); d.close(); } catch (x) { toast(x.message); } }, 'link danger'));
+  dialog(old ? 'Wert bearbeiten' : `Neuer Wert: ${p.name}`, kids, 'Speichern', async () => {
+    const d = readDate(date), c = readAmount(val);
+    await mutate((s) => { const q = s.positions.find((x) => x.id === p.id); if (old) q.values = q.values.filter((v) => v.date !== old.date); M.setValue(q, d, c); });
+  });
+}
+function editFlow(f, positionId) {
+  const pos = select(Object.fromEntries(state.positions.map((p) => [p.id, p.name])), f?.positionId ?? positionId ?? state.positions[0].id);
+  const suggest = () => ({ kredit: 'rate', etf: 'sparen', bausparer: 'sparen', konto: 'sparen' }[state.positions.find((p) => p.id === pos.value).type] ?? 'kosten');
+  const name = h('input', { type: 'text', maxLength: 60, autocomplete: 'off', value: f?.name ?? '' }), kind = select(M.KINDS, f?.kind ?? suggest());
+  const val = amount(f?.cents), months = select(M.INTERVALS, String(f?.months ?? 1));
+  if (!f) pos.addEventListener('change', () => (kind.value = suggest()));
+  const kids = [field('Gehört zu', pos), field('Bezeichnung', name), field('Art', kind), field('Betrag in €', val), field('Rhythmus', months)];
+  if (f) kids.push(btn('Zahlung löschen', async (e) => { const d = e.target.closest('dialog'); try { await mutate((s) => { s.flows = s.flows.filter((x) => x.id !== f.id); }); d.close(); } catch (x) { toast(x.message); } }, 'link danger'));
+  dialog(f ? 'Zahlung bearbeiten' : 'Zahlung hinzufügen', kids, 'Speichern', async () => {
+    const data = { positionId: pos.value, name: readName(name), kind: kind.value, cents: readAmount(val), months: Number(months.value) };
+    await mutate((s) => { if (f) Object.assign(s.flows.find((x) => x.id === f.id), data); else s.flows.push({ id: M.newId(), ...data }); });
+  });
+}
+
+// ---------- Offline-Betrieb und Updates ----------
+let updating = false;
+if (!PREVIEW && 'serviceWorker' in navigator && isSecureContext) {
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (updating) location.reload(); });
+  navigator.serviceWorker.register('sw.js').then((r) => {
+    const ready = () => { if (r.waiting && navigator.serviceWorker.controller) { waitingSw = r.waiting; if (!document.querySelector('dialog')) render(); } };
+    ready();
+    r.addEventListener('updatefound', () => r.installing?.addEventListener('statechange', ready));
+  }).catch(() => {});
+}
+start();
+
+return {  };
+})();
+</script>
+</body>
+</html>

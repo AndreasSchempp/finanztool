@@ -1,0 +1,41 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import * as M from '../docs/js/model.js'; import * as C from '../docs/js/crypto.js'; import { demoState } from '../docs/js/demo.js';
+const pos = (id, type, values, extra) => ({ id, type, name: id, liquid: false, linkedTo: null, category: '', note: '', values: values.map(([date, cents]) => ({ date, cents })), ...extra });
+
+test('deutsche Beträge', () => {
+  for (const [t, c] of [['1.234,56', 123456], ['1.234', 123400], ['1234.5', 123450], ['1234,5 €', 123450], ['0', 0], ['350.000', 35000000], ['0,07', 7], ['1.29', 129]]) assert.equal(M.parseAmount(t), c, t);
+  for (const t of ['', '-5', 'abc', '1,234.56', '1.23.4', '1e5', '1,234', '12.3456']) assert.equal(M.parseAmount(t), null, t);
+  assert.equal(M.parseAmount(M.amountInput(123456789)), 123456789);
+});
+test('Nettovermögen, verfügbar, Schulden', () => {
+  const s = { ...M.emptyState(), positions: [pos('w', 'wohnung', [['2024-01-01', 100], ['2025-01-01', 150]]), pos('e', 'etf', [['2024-06-01', 40]], { liquid: true }), pos('k', 'kredit', [['2024-01-01', 80]], { linkedTo: 'w' })] };
+  assert.deepEqual(M.totals(s, '2024-12-31'), { assets: 140, debts: 80, liquid: 40, net: 60 });
+  assert.equal(M.totals(s, '2025-01-01').net, 110);
+  assert.equal(M.yearChange(s, '2025-03-01'), null, 'ETF fehlte vor einem Jahr');
+  assert.equal(M.yearChange(s, '2025-06-01'), 50);
+  assert.equal(M.linkedDebts(s, 'w', '2025-01-01'), 80);
+  assert.deepEqual(M.series(s, '2024-03-15').map((p) => p.date), ['2024-01-31', '2024-02-29', '2024-03-15']);
+  assert.equal(M.yearBefore('2024-02-29'), '2023-02-28');
+});
+test('Zahlungen je Monat, Löschen räumt Verweise auf', () => {
+  const s = demoState(new Date(2026, 11, 24)); M.validate(s);
+  assert.equal(M.flowSum(s.flows), (290 + 32 + 150 + 20 + 1050 + 400 + 250) * 100);
+  M.removePosition(s, 'demo-wohnung'); M.validate(s);
+  assert.equal(s.positions.find((p) => p.type === 'kredit').linkedTo, null);
+  assert.equal(s.flows.length, 5);
+});
+test('Prüfung lehnt defekte Daten ab', () => {
+  for (const f of [(s) => (s.schema = 2), (s) => (s.positions[0].values[0].cents = 1.5), (s) => (s.positions[0].type = 'constructor'), (s) => (s.flows[0].positionId = 'x'), (s) => s.positions[1].values.reverse()]) { const s = demoState(); f(s); assert.throws(() => M.validate(s)); }
+});
+test('CSV entschärft Formeln', () => {
+  const s = demoState(); s.positions[0].name = '=HYPERLINK("x")';
+  assert.match(M.toCsv(s), /"'=HYPERLINK\(""x""\)"/);
+});
+test('Verschlüsselung: Rundlauf, falsches Passwort, Manipulation', async () => {
+  const s = await C.newSession('Fünf zufällige Wörter'), e = await C.seal(s, { a: 'Geheim ä€' }), e2 = await C.seal(s, { a: 1 });
+  assert.notEqual(e.iv, e2.iv); assert.ok(!JSON.stringify(e).includes('Geheim'));
+  assert.deepEqual((await C.open('Fünf zufällige Wörter'.normalize('NFD'), e)).data, { a: 'Geheim ä€' });
+  await assert.rejects(C.open('falsch', e), C.WrongPassword);
+  await assert.rejects(C.open('Fünf zufällige Wörter', { ...e, ct: (e.ct[0] === 'A' ? 'B' : 'A') + e.ct.slice(1) }), C.WrongPassword);
+  await assert.rejects(C.open('Fünf zufällige Wörter', { ...e, iter: 1000 }), /keine gültige/);
+});
