@@ -11,7 +11,8 @@ export const TYPES = {
   kredit:    { label: 'Kredit', side: 'debt', liquid: false },
   schuld:    { label: 'Sonstige Schuld', side: 'debt', liquid: false },
 };
-export const KINDS = { einkommen: 'Einkommen', kosten: 'Laufende Kosten', rate: 'Kreditraten', sparen: 'Sparen' };
+export const KINDS = { einkommen: 'Einkommen', bonus: 'Bonus und Sonderzahlungen', kosten: 'Laufende Kosten', rate: 'Kreditraten', sparen: 'Sparen' };
+export const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 export const INTERVALS = { 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' };
 
 /** Eigene Kategorie schlägt die Standardbezeichnung. */
@@ -95,8 +96,9 @@ export function linkedDebts(state, id, date) {
   return state.positions.filter((p) => p.linkedTo === id && sideOf(p) === 'debt').reduce((s, p) => s + (valueAt(p, date) ?? 0), 0);
 }
 export const monthly = (f) => f.cents / f.months;
-/** Einkommen minus alle übrigen erfassten Zahlungen, pro Monat. */
-export const flowRest = (flows) => flowSum(flows.filter((f) => f.kind === 'einkommen')) - flowSum(flows.filter((f) => f.kind !== 'einkommen'));
+/** Regelmäßiges Einkommen minus Ausgaben und Sparen, pro Monat. Boni zählen bewusst nicht mit: Sie sind unsicher und kommen nicht jeden Monat. */
+export const flowRest = (flows) => flowSum(flows.filter((f) => f.kind === 'einkommen')) - flowSum(flows.filter((f) => f.kind !== 'einkommen' && f.kind !== 'bonus'));
+export const yearly = (flows) => Math.round(flows.reduce((s, f) => s + (f.cents * 12) / f.months, 0));
 export const flowSum = (flows) => Math.round(flows.reduce((s, f) => s + monthly(f), 0));
 
 // ---- Änderungen (arbeiten auf einer Kopie, die der Aufrufer bereitstellt) ----
@@ -124,7 +126,7 @@ export function validate(s) {
     ok(Array.isArray(p.values) && p.values.every((v, i) => isDate(v.date) && cents(v.cents) && (!i || p.values[i - 1].date < v.date)), 'Werte');
   }
   for (const p of s.positions) ok(p.linkedTo === null || ids.has(p.linkedTo), 'Verknüpfung');
-  for (const f of s.flows) ok(f && typeof f.id === 'string' && typeof f.name === 'string' && (f.positionId === null || ids.has(f.positionId)) && Object.hasOwn(KINDS, f.kind) && Object.hasOwn(INTERVALS, f.months) && cents(f.cents), 'Zahlung');
+  for (const f of s.flows) ok(f && typeof f.id === 'string' && typeof f.name === 'string' && (f.positionId === null || ids.has(f.positionId)) && Object.hasOwn(KINDS, f.kind) && Object.hasOwn(INTERVALS, f.months) && (f.month === undefined || (Number.isInteger(f.month) && f.month >= 1 && f.month <= 12)) && cents(f.cents), 'Zahlung');
   ok(s.settings && Object.hasOwn(THEMES, s.settings.theme) && Object.hasOwn(LOCK_MINUTES, s.settings.lock) && typeof s.settings.hide === 'boolean', 'Einstellungen');
   ok(s.lastBackup === null || isDate(s.lastBackup), 'Backup-Datum');
   return s;

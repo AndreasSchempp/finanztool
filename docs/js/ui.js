@@ -339,19 +339,19 @@ function detail(id) {
     h('div', { className: 'card' }, h('h2', null, 'Regelmäßige Zahlungen'), flowList(flows), btn('Zahlung hinzufügen', () => editFlow(null, id)))];
 }
 function flowList(flows, withPos) {
-  return flows.length ? h('ul', { className: 'list' }, flows.map((f) => h('li', null, h('button', { type: 'button', className: 'item', onclick: () => editFlow(f) }, h('span', { className: 'grow' }, f.name, h('small', null, `${withPos ? (f.positionId ? state.positions.find((p) => p.id === f.positionId).name + ' · ' : '') : ''}${f.months > 1 ? eur2(f.cents) + ' ' : ''}${M.INTERVALS[f.months]}`)), h('span', { className: 'num' }, eur2(Math.round(M.monthly(f)))), icon('weiter'))))) : h('p', { className: 'muted' }, 'Keine Zahlungen erfasst.');
+  return flows.length ? h('ul', { className: 'list' }, flows.map((f) => h('li', null, h('button', { type: 'button', className: 'item', onclick: () => editFlow(f) }, h('span', { className: 'grow' }, f.name, h('small', null, `${withPos ? (f.positionId ? state.positions.find((p) => p.id === f.positionId).name + ' · ' : '') : ''}${f.months > 1 && f.kind !== 'bonus' ? eur2(f.cents) + ' ' : ''}${M.INTERVALS[f.months]}${f.month ? ', meist im ' + M.MONTHS[f.month - 1] : ''}`)), h('span', { className: 'num' }, eur2(f.kind === 'bonus' ? f.cents : Math.round(M.monthly(f)))), icon('weiter'))))) : h('p', { className: 'muted' }, 'Keine Zahlungen erfasst.');
 }
 function kosten() {
   const sum = (...kinds) => M.flowSum(state.flows.filter((f) => kinds.includes(f.kind)));
-  const income = sum('einkommen'), rest = M.flowRest(state.flows);
+  const income = sum('einkommen'), rest = M.flowRest(state.flows), bonus = M.yearly(state.flows.filter((f) => f.kind === 'bonus'));
   const fig = (label, c) => h('div', null, h('span', null, label), h('strong', null, eur(c)));
   return [head('Zahlungen'),
     h('section', { className: 'top' }, h('div', { className: 'lbl' }, income ? 'Bleibt pro Monat übrig' : 'Ausgaben und Sparen pro Monat'), h('div', { className: 'hero' }, eur(income ? rest : -rest)),
-      h('div', { className: 'delta' }, income ? 'Einkommen minus alle hier erfassten Zahlungen' : 'Trage dein Einkommen ein, um zu sehen, was übrig bleibt.'),
+      h('div', { className: 'delta' }, income ? (bonus ? `Dazu Boni: ${eur(bonus)} im Jahr` : 'Einkommen minus alle hier erfassten Zahlungen') : 'Trage dein Einkommen ein, um zu sehen, was übrig bleibt.'),
       h('div', { className: 'figs' }, fig('Einkommen', income), fig('Ausgaben', sum('kosten', 'rate')), fig('Sparen', sum('sparen')))),
-    h('div', { className: 'row2 gap' }, btn('+ Einkommen', () => editFlow(null, null, 'einkommen'), 'primary'), btn('+ Ausgabe / Sparen', () => editFlow(null, null, 'kosten'))),
-    h('p', { className: 'muted' }, state.flows.length ? 'Tippe auf einen Eintrag, um ihn zu ändern oder zu löschen. Alle Beträge sind auf den Monat umgerechnet.' : 'Noch keine Zahlungen erfasst.'),
-    Object.entries(M.KINDS).map(([k, title]) => { const fs = state.flows.filter((f) => f.kind === k); return fs.length > 0 && h('div', { className: 'card' }, h('h2', null, title), flowList(fs, true), h('div', { className: 'sum' }, h('span', null, 'Pro Monat'), h('span', { className: 'num' }, eur2(M.flowSum(fs))))); })].flat();
+    h('div', { className: 'row2 gap' }, btn('+ Einkommen', () => editFlow(null, null, 'einkommen'), 'primary'), btn('+ Bonus', () => editFlow(null, null, 'bonus')), btn('+ Zahlung', () => editFlow(null, null, 'kosten'))),
+    h('p', { className: 'muted' }, state.flows.length ? 'Tippe auf einen Eintrag, um ihn zu ändern oder zu löschen. Alle Beträge außer Boni sind auf den Monat umgerechnet.' : 'Noch keine Zahlungen erfasst.'),
+    Object.entries(M.KINDS).map(([k, title]) => { const fs = state.flows.filter((f) => f.kind === k); return fs.length > 0 && h('div', { className: 'card' }, h('h2', null, title), k === 'bonus' && h('p', { className: 'muted' }, 'Zählt nicht zum monatlichen Rest, weil Boni nicht jeden Monat kommen.'), flowList(fs, true), h('div', { className: 'sum' }, h('span', null, k === 'bonus' ? 'Pro Jahr' : 'Pro Monat'), h('span', { className: 'num' }, eur2(k === 'bonus' ? M.yearly(fs) : M.flowSum(fs))))); })].flat();
 }
 function mehr() {
   const plain = (what, fn) => dialog(`${what}-Export`, [h('p', { className: 'notice' }, 'Diese Datei ist nicht verschlüsselt. Jeder, der sie öffnet, sieht deine Daten.')], 'Trotzdem exportieren', fn);
@@ -366,7 +366,7 @@ function mehr() {
       btn('Als CSV (Excel)', () => plain('CSV', () => download(`finanztool-${M.today()}.csv`, M.toCsv(state), 'text/csv'))),
       btn('Als JSON', () => plain('JSON', () => download(`finanztool-klartext-${M.today()}.json`, JSON.stringify(state, null, 2), 'application/json'))))),
     !demo && h('div', { className: 'card' }, h('h2', null, 'Sicherheit'), field('Automatisch sperren nach', wait), h('div', { className: 'stack' }, btn('Jetzt sperren', lock), btn('Passwort ändern', changePassword), btn('Alle Daten löschen', wipeDialog, 'danger'))),
-    h('p', { className: 'muted' }, 'Version 0.2.0, Stufe 1. Restschuld und Bausparstand trägst du noch selbst ein, die Berechnung folgt in Stufe 2.')];
+    h('p', { className: 'muted' }, 'Version 0.3.0, Stufe 1. Restschuld und Bausparstand trägst du noch selbst ein, die Berechnung folgt in Stufe 2.')];
 }
 
 // ---------- Eingabemasken ----------
@@ -424,12 +424,16 @@ function editFlow(f, positionId = null, startKind) {
   const pos = select({ '': 'Keiner Position (allgemein)', ...Object.fromEntries(state.positions.map((p) => [p.id, p.name])) }, f?.positionId ?? positionId ?? '');
   const suggest = () => ({ kredit: 'rate', etf: 'sparen', bausparer: 'sparen', konto: 'sparen' }[state.positions.find((p) => p.id === pos.value)?.type] ?? 'kosten');
   const name = h('input', { type: 'text', maxLength: 60, autocomplete: 'off', value: f?.name ?? '' }), kind = select(M.KINDS, f?.kind ?? startKind ?? suggest());
-  const val = amount(f?.cents), months = select(M.INTERVALS, String(f?.months ?? 1));
-  if (!f) pos.addEventListener('change', () => { if (pos.value && kind.value !== 'einkommen') kind.value = suggest(); });
-  const kids = [field('Art', kind), field('Bezeichnung', name, 'Zum Beispiel Gehalt, Hausgeld oder Sparplan.'), field('Betrag in €', val, 'Beim Gehalt den Nettobetrag.'), field('Rhythmus', months), field('Gehört zu', pos)];
+  const val = amount(f?.cents), months = select(M.INTERVALS, String(f?.months ?? (startKind === 'bonus' ? 12 : 1)));
+  const month = select({ '': 'Keine Angabe', ...Object.fromEntries(M.MONTHS.map((m, i) => [i + 1, m])) }, String(f?.month ?? ''));
+  const monthRow = field('Kommt meist im', month), sync = () => { monthRow.hidden = kind.value !== 'bonus' || months.value !== '12'; };
+  kind.addEventListener('change', () => { if (!f && kind.value === 'bonus') months.value = '12'; sync(); });
+  months.addEventListener('change', sync); sync();
+  if (!f) pos.addEventListener('change', () => { if (pos.value && kind.value !== 'einkommen' && kind.value !== 'bonus') kind.value = suggest(); sync(); });
+  const kids = [field('Art', kind), field('Bezeichnung', name, 'Zum Beispiel Gehalt, Hausgeld oder Sparplan.'), field('Betrag in €', val, 'Bei Gehalt und Bonus den Nettobetrag.'), field('Rhythmus', months), monthRow, field('Gehört zu', pos)];
   if (f) kids.push(btn('Zahlung löschen', async (e) => { const d = e.target.closest('dialog'); try { await mutate((s) => { s.flows = s.flows.filter((x) => x.id !== f.id); }); d.close(); } catch (x) { toast(x.message); } }, 'link danger'));
-  dialog(f ? 'Zahlung bearbeiten' : startKind === 'einkommen' ? 'Einkommen hinzufügen' : 'Zahlung hinzufügen', kids, 'Speichern', async () => {
-    const data = { positionId: pos.value || null, name: readName(name), kind: kind.value, cents: readAmount(val), months: Number(months.value) };
+  dialog(f ? 'Zahlung bearbeiten' : startKind === 'einkommen' ? 'Einkommen hinzufügen' : startKind === 'bonus' ? 'Bonus hinzufügen' : 'Zahlung hinzufügen', kids, 'Speichern', async () => {
+    const data = { positionId: pos.value || null, name: readName(name), kind: kind.value, cents: readAmount(val), months: Number(months.value), month: monthRow.hidden || !month.value ? undefined : Number(month.value) };
     await mutate((s) => { if (f) Object.assign(s.flows.find((x) => x.id === f.id), data); else s.flows.push({ id: M.newId(), ...data }); });
   });
 }

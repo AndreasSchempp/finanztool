@@ -1,6 +1,6 @@
 // Offline-Betrieb: Nach der Installation kommt alles aus dem Cache, nie aus dem Netz.
 // Bei jeder Änderung an der App VERSION erhöhen, sonst bekommen installierte Geräte kein Update.
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const CACHE = 'finanztool-' + VERSION;
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'js/ui.js', 'js/model.js', 'js/crypto.js', 'js/store.js', 'js/demo.js', 'js/chart.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable.png'];
 

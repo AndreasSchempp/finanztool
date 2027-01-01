@@ -16,6 +16,8 @@ export function demoState(now = new Date()) {
   pos('demo-kredit', 'kredit', 'Wohnungskredit', false, (i) => 238000 - i * 1650, 'demo-wohnung');
   const flow = (id, positionId, name, kind, eur, months) => s.flows.push({ id, positionId, name, kind, cents: eur * 100, months });
   flow('d0', null, 'Gehalt', 'einkommen', 3400, 1);
+  flow('d9', null, 'Jahresbonus', 'bonus', 2500, 12);
+  s.flows.at(-1).month = 3;
   flow('d8', null, 'Lebenshaltung (geschätzt)', 'kosten', 900, 1);
   flow('d1', 'demo-wohnung', 'Hausgeld', 'kosten', 290, 1);
   flow('d2', 'demo-wohnung', 'Grundsteuer', 'kosten', 96, 3);
