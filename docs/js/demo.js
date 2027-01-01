@@ -1,5 +1,5 @@
 // Frei erfundene Beispieldaten, relativ zum heutigen Datum.
-import { emptyState, iso } from './model.js';
+import { deriveDepot, emptyState, iso } from './model.js';
 
 export function demoState(now = new Date()) {
   const s = emptyState();
@@ -10,7 +10,14 @@ export function demoState(now = new Date()) {
   const pos = (id, type, name, liquid, f, linkedTo = null) =>
     s.positions.push({ id, type, name, liquid, linkedTo, category: '', note: '', values: dates.map((date, i) => ({ date, cents: f(i) })).filter((v) => v.cents !== null).map((v) => ({ ...v, cents: Math.round(v.cents * 100) })) });
   pos('demo-wohnung', 'wohnung', 'Wohnung', false, (i) => (i % 4 ? null : 340000 + i * 1250));
-  pos('demo-etf', 'etf', 'Welt-ETF', true, (i) => etf[i]);
+  const depot = (id, name, list) => {
+    pos(id, 'etf', name, true, () => 0);
+    const p = s.positions.at(-1);
+    p.holdings = list.map(([n, kind, code, shares, cost, f], k) => ({ id: `${id}-${k}`, name: n, kind, code, shares: shares * 1e6, cost: cost * 100, values: dates.map((date, i) => ({ date, cents: Math.round(f(i) * 100) })) }));
+    deriveDepot(p);
+  };
+  depot('demo-etf', 'Depot A', [['Welt-ETF', 'etf', 'XX0000000017', 300, 22500, (i) => etf[i] * 0.7], ['Schwellenländer-ETF', 'etf', 'XX0000000025', 180, 6100, (i) => etf[i] * 0.15], ['Beispiel AG', 'aktie', 'XX0000000033', 45, 7000, (i) => etf[i] * 0.15]]);
+  depot('demo-depot2', 'Depot B', [['Welt-ETF', 'etf', 'XX0000000017', 98.5, 8200, (i) => 4000 + i * 500], ['Muster SE', 'aktie', 'XX0000000041', 20, 1300, (i) => 1000 + i * 50]]);
   pos('demo-bausparer', 'bausparer', 'Bausparer', false, (i) => 9000 + i * 750);
   s.positions.at(-1).bau = { tarif: 'Mustertarif', gruppe: 'Standard', summe: 50_000_00, guthabenzins: 100, darlehenszins: 1950 };
   pos('demo-bausparer2', 'bausparer', 'Bausparer 2', false, (i) => 2000 + i * 300);

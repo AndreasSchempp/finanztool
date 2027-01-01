@@ -64,6 +64,39 @@ export function parsePercent(text) {
 }
 export const fmtPercent = (m) => (m / 1000).toLocaleString('de-DE', { maximumFractionDigits: 3 });
 
+/** Stückzahl als Millionstel, z. B. „12,5“ -> 12500000. Punkte sind Tausenderpunkte. Leer -> undefined, ungültig -> null. */
+export function parseShares(text) {
+  let s = String(text).replace(/[\s\u00a0]/g, '');
+  if (!s) return undefined;
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '');
+  if (!/^\d{1,8}(,\d{1,6})?$/.test(s)) return null;
+  const [a, b = ''] = s.split(',');
+  return Number(a) * 1e6 + Number(b.padEnd(6, '0'));
+}
+export const fmtShares = (n) => (n / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 6 });
+
+// ---- Einzelwerte im Depot ----
+export const HOLDING_KINDS = { etf: 'ETFs', aktie: 'Aktien', sonst: 'Sonstiges', bar: 'Guthaben im Depot' };
+/** Ab dem ersten Einzelwert ist der Depotwert immer die Summe der Einzelwerte. Ältere Depotwerte bleiben stehen. */
+export function deriveDepot(p) {
+  const dates = [...new Set((p.holdings ?? []).flatMap((x) => x.values.map((v) => v.date)))].sort();
+  if (!dates.length) return;
+  p.values = [...p.values.filter((v) => v.date < dates[0]), ...dates.map((date) => ({ date, cents: p.holdings.reduce((s, x) => s + (valueAt(x, date) ?? 0), 0) }))];
+}
+/** Alle Einzelwerte über alle Depots. Gleiche ISIN/WKN (sonst gleicher Name) wird zusammengefasst. */
+export function allHoldings(state, date) {
+  const map = new Map();
+  for (const p of state.positions) for (const x of p.holdings ?? []) {
+    const cents = valueAt(x, date) ?? 0;
+    if (!cents) continue;
+    const key = x.code || x.kind + ':' + x.name.toLowerCase();
+    const e = map.get(key) ?? { name: x.name, kind: x.kind, cents: 0, parts: [] };
+    e.cents += cents; e.parts.push({ depot: p.name, id: p.id, cents });
+    map.set(key, e);
+  }
+  return [...map.values()].sort((a, b) => b.cents - a.cents);
+}
+
 // ---- Auswertung ----
 /** Letzter bekannter Wert am Stichtag, sonst null. values ist nach Datum sortiert. */
 export function valueAt(p, date) {
@@ -135,6 +168,15 @@ export function validate(s) {
   for (const p of s.positions) {
     ok(p && typeof p.id === 'string' && !ids.has(p.id), 'Position'); ids.add(p.id);
     ok(Object.hasOwn(TYPES, p.type) && typeof p.name === 'string' && typeof p.liquid === 'boolean' && typeof p.category === 'string' && typeof p.note === 'string', 'Position');
+    if (p.holdings !== undefined) {
+      ok(p.type === 'etf' && Array.isArray(p.holdings) && p.holdings.length > 0, 'Einzelwerte');
+      const seen = new Set();
+      for (const x of p.holdings) {
+        ok(x && typeof x.id === 'string' && !seen.has(x.id) && typeof x.name === 'string' && Object.hasOwn(HOLDING_KINDS, x.kind) && typeof x.code === 'string', 'Einzelwert'); seen.add(x.id);
+        ok((x.shares === undefined || cents(x.shares)) && (x.cost === undefined || cents(x.cost)), 'Einzelwert');
+        ok(Array.isArray(x.values) && x.values.length > 0 && x.values.every((v, i) => isDate(v.date) && cents(v.cents) && (!i || x.values[i - 1].date < v.date)), 'Einzelwert');
+      }
+    }
     if (p.bau !== undefined) {
       const b = p.bau, rate = (x) => x === undefined || (Number.isInteger(x) && x >= 0 && x < 100_000);
       ok(p.type === 'bausparer' && b && typeof b.tarif === 'string' && typeof b.gruppe === 'string' && (b.summe === undefined || (cents(b.summe) && b.summe > 0)) && rate(b.guthabenzins) && rate(b.darlehenszins), 'Bausparvertrag');
@@ -155,6 +197,8 @@ export function toCsv(state) {
   const rows = [['Art', 'Position', 'Typ', 'Bezeichnung', 'Datum/Rhythmus', 'Betrag EUR'].map(q).join(';')];
   for (const p of state.positions) for (const v of p.values)
     rows.push([q(sideOf(p) === 'debt' ? 'Schuld' : 'Vermögen'), q(p.name), q(labelOf(p)), q('Stand'), q(fmtDate(v.date)), num(v.cents)].join(';'));
+  for (const p of state.positions) for (const x of p.holdings ?? []) for (const v of x.values)
+    rows.push([q('Einzelwert'), q(p.name), q(HOLDING_KINDS[x.kind]), q(x.code ? `${x.name} (${x.code})` : x.name), q(fmtDate(v.date)), num(v.cents)].join(';'));
   for (const f of state.flows) {
     const p = state.positions.find((x) => x.id === f.positionId);
     rows.push([q(KINDS[f.kind]), q(p?.name ?? ''), q(p ? labelOf(p) : ''), q(f.name), q(f.months ? INTERVALS[f.months] : 'einmalig ' + fmtDate(f.date)), num(f.cents)].join(';'));

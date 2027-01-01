@@ -304,7 +304,7 @@ function render() {
   if (!state) return;
   document.documentElement.dataset.theme = state.settings.theme;
   const [, tab = '', id] = location.hash.split('/');
-  const view = tab === 'positionen' && id ? detail(id) : ({ positionen, kosten, mehr }[tab] ?? overview)();
+  const view = tab === 'positionen' && id === 'einzelwerte' ? einzelwerte() : tab === 'positionen' && id ? detail(id) : ({ positionen, kosten, mehr }[tab] ?? overview)();
   $app.replaceChildren(
     demo && h('div', { className: 'notice' }, 'Demo: erfundene Zahlen, nichts wird gespeichert.', btn('Demo beenden', lock)),
     !demo && state.sample && tab !== 'mehr' && h('div', { className: 'notice' }, 'Beispieldaten: Alle Zahlen sind erfunden.', btn('Entfernen', () => (location.hash = '#/mehr'))),
@@ -347,7 +347,7 @@ function overview() {
     h('section', { className: 'top' }, h('div', { className: 'lbl' }, 'Nettovermögen'), h('div', { className: 'hero' }, eur(t.net)),
       h('div', { className: 'delta' }, ch === null ? 'Vermögen minus Schulden' : `${ch >= 0 ? '▲ +' : '▼ −'}${eur(Math.abs(ch))} in 12 Monaten`),
       h('div', { className: 'figs' }, fig('Frei verfügbar', t.liquid), fig('Gebunden', t.assets - t.liquid), fig('Schulden', t.debts)),
-      h('button', { type: 'button', className: 'light', onclick: quickUpdate }, icon('stift'), 'Werte aktualisieren')),
+      h('button', { type: 'button', className: 'light', onclick: () => quickUpdate() }, icon('stift'), 'Werte aktualisieren')),
     h('div', { className: 'card' }, h('h2', null, 'Entwicklung'),
       pts.length < 2 ? h('p', { className: 'muted' }, 'Der Verlauf erscheint, sobald Werte von mindestens zwei Zeitpunkten vorliegen.') : [
         h('div', { className: 'chips', role: 'group', 'aria-label': 'Zeitraum' }, ['1', '3', '0'].map((k) => h('button', { type: 'button', 'aria-pressed': String(range === k), onclick: () => { range = k; render(); } }, RANGES[k]))),
@@ -360,7 +360,7 @@ function overview() {
 function positionen() {
   const d = M.today(), t = M.totals(state, d);
   const group = (title, side, sum) => { const ps = state.positions.filter((p) => M.sideOf(p) === side); return ps.length > 0 && h('div', { className: 'card' }, h('h2', null, title), h('ul', { className: 'list' }, ps.map((p) => h('li', null, h('button', { type: 'button', className: 'item', onclick: () => (location.hash = '#/positionen/' + p.id) }, badge(p), h('span', { className: 'grow' }, p.name, h('small', null, `${M.labelOf(p)}${p.bau?.tarif || p.bau?.gruppe ? ' · ' + [p.bau.tarif, p.bau.gruppe].filter(Boolean).join(' ') : ''}${latest(p) ? ' · Stand ' + M.fmtDate(latest(p).date) : ' · noch kein Wert'}`)), h('span', { className: 'num' }, eur(M.valueAt(p, d) ?? 0)))))), h('div', { className: 'sum' }, h('span', null, 'Summe'), h('span', { className: 'num' }, eur(sum)))); };
-  return [head('Positionen'), group('Vermögen', 'asset', t.assets), group('Schulden', 'debt', t.debts), h('div', { className: 'stack' }, btn('Position hinzufügen', () => editPosition(), 'primary'))];
+  return [head('Positionen'), state.positions.some((p) => p.holdings) && h('div', { className: 'stack gap2' }, btn('Alle ETFs und Aktien ansehen', () => (location.hash = '#/positionen/einzelwerte'))), group('Vermögen', 'asset', t.assets), group('Schulden', 'debt', t.debts), h('div', { className: 'stack' }, btn('Position hinzufügen', () => editPosition(), 'primary'))];
 }
 function detail(id) {
   const p = state.positions.find((x) => x.id === id), d = M.today();
@@ -374,10 +374,36 @@ function detail(id) {
       M.sideOf(p) === 'asset' && h('p', { className: 'muted' }, p.liquid ? 'Zählt als frei verfügbar.' : 'Zählt als gebundenes Vermögen.'),
       p.bau && bauInfo(p.bau, v),
       p.note && h('p', { className: 'note' }, p.note),
-      h('div', { className: 'row2' }, btn('Neuer Wert', () => editValue(p), 'primary'), btn('Bearbeiten', () => editPosition(p)))),
+      h('div', { className: 'row2' }, btn(p.holdings ? 'Werte aktualisieren' : 'Neuer Wert', () => (p.holdings ? quickUpdate(p.id) : editValue(p)), 'primary'), btn('Bearbeiten', () => editPosition(p)))),
+    p.type === 'etf' && holdingsCard(p, v, d),
     p.values.filter((x) => x.date <= d).length > 1 && h('div', { className: 'card' }, h('h2', null, 'Entwicklung'), h('div', { id: 'verlauf' })),
-    h('div', { className: 'card' }, h('h2', null, 'Werte'), p.values.length ? h('ul', { className: 'list' }, p.values.toReversed().map((x) => h('li', null, h('button', { type: 'button', className: 'item', 'aria-label': `${M.fmtDate(x.date)}, ${eur2(x.cents)}, bearbeiten`, onclick: () => editValue(p, x) }, h('span', null, M.fmtDate(x.date)), h('span', { className: 'num' }, eur2(x.cents)))))) : h('p', { className: 'muted' }, 'Noch keine Werte erfasst.')),
+    h('div', { className: 'card' }, h('h2', null, 'Werte'), p.values.length ? h('ul', { className: 'list' }, p.values.toReversed().map((x) => h('li', null, h('button', { type: 'button', className: 'item', 'aria-label': `${M.fmtDate(x.date)}, ${eur2(x.cents)}, bearbeiten`, onclick: () => (derived(p, x.date) ? toast('Das ist die Summe der Einzelwerte. Ändere sie dort.') : editValue(p, x)) }, h('span', null, M.fmtDate(x.date)), h('span', { className: 'num' }, eur2(x.cents)))))) : h('p', { className: 'muted' }, 'Noch keine Werte erfasst.')),
     h('div', { className: 'card' }, h('h2', null, 'Regelmäßige Zahlungen'), flowList(flows), btn('Zahlung hinzufügen', () => editFlow(null, id)))];
+}
+const derived = (p, date) => !!p.holdings?.some((x) => x.values[0].date <= date);
+const share = (c, all) => (all ? ((c / all) * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' %' : '');
+function holdingsCard(p, total, d) {
+  const xs = (p.holdings ?? []).map((x) => ({ x, v: M.valueAt(x, d) ?? 0 })).sort((a, b) => b.v - a.v);
+  return h('div', { className: 'card' }, h('h2', null, 'Einzelwerte'),
+    xs.length ? h('ul', { className: 'list' }, xs.map(({ x, v }) => {
+      const gain = x.cost ? v - x.cost : null;
+      return h('li', null, h('button', { type: 'button', className: 'item', onclick: () => editHolding(p, x) }, h('span', { className: 'grow' }, x.name,
+        h('small', null, [M.HOLDING_KINDS[x.kind].replace('ETFs', 'ETF').replace('Aktien', 'Aktie'), !state.settings.hide && x.shares !== undefined && M.fmtShares(x.shares) + ' Stück', share(v, total)].filter(Boolean).join(' · ')),
+        gain !== null && v > 0 && h('small', null, `${gain >= 0 ? '▲ +' : '▼ −'}${eur(Math.abs(gain))} (${gain >= 0 ? '+' : '−'}${share(Math.abs(gain), x.cost)}) seit Kauf`)), h('span', { className: 'num' }, eur(v)), icon('weiter')));
+    })) : h('p', { className: 'muted' }, 'Trage deine ETFs und Aktien einzeln ein. Der Depotwert ist dann automatisch ihre Summe.'),
+    btn('Einzelwert hinzufügen', () => editHolding(p)));
+}
+let holdingFilter = 'alle';
+function einzelwerte() {
+  const all = M.allHoldings(state, M.today()), kinds = Object.keys(M.HOLDING_KINDS).filter((k) => all.some((x) => x.kind === k));
+  if (!kinds.includes(holdingFilter)) holdingFilter = 'alle';
+  const xs = all.filter((x) => holdingFilter === 'alle' || x.kind === holdingFilter), sum = xs.reduce((s, x) => s + x.cents, 0), max = Math.max(1, ...xs.map((x) => x.cents));
+  return [btn('‹ Alle Positionen', () => (location.hash = '#/positionen'), 'link'), head('ETFs und Aktien'),
+    h('section', { className: 'top' }, h('div', { className: 'lbl' }, holdingFilter === 'alle' ? 'Alle Depots zusammen' : M.HOLDING_KINDS[holdingFilter]), h('div', { className: 'hero' }, eur(sum)), h('div', { className: 'delta' }, xs.length === 1 ? '1 Wert' : `${xs.length} verschiedene Werte`)),
+    h('div', { className: 'card' }, kinds.length > 1 && h('div', { className: 'chips wrap', role: 'group', 'aria-label': 'Filter' }, ['alle', ...kinds].map((k) => h('button', { type: 'button', 'aria-pressed': String(holdingFilter === k), onclick: () => { holdingFilter = k; render(); } }, k === 'alle' ? 'Alle' : M.HOLDING_KINDS[k]))),
+      xs.map((x) => { const f = h('span', { className: 'fill' }); f.style.width = (x.cents / max) * 100 + '%'; return h('div', { className: 'hold' }, h('div', { className: 'between' }, h('span', null, x.name), h('span', { className: 'num' }, eur(x.cents))), f, h('small', null, `${share(x.cents, sum)} · ${x.parts.map((q) => (x.parts.length > 1 ? `${q.depot}: ${eur(q.cents)}` : q.depot)).join(', ')}`)); }),
+      !xs.length && h('p', { className: 'muted' }, 'Noch keine Einzelwerte erfasst.')),
+    h('p', { className: 'muted' }, 'Gleiche Werte aus mehreren Depots werden zusammengefasst, wenn ISIN oder WKN übereinstimmt.')];
 }
 function bauInfo(b, v) {
   const row = (k, x) => x && h('div', { className: 'between' }, h('span', { className: 'muted' }, k), h('span', null, x));
@@ -415,24 +441,54 @@ function mehr() {
       btn('Als CSV (Excel)', () => plain('CSV', () => download(`finanztool-${M.today()}.csv`, M.toCsv(state), 'text/csv'))),
       btn('Als JSON', () => plain('JSON', () => download(`finanztool-klartext-${M.today()}.json`, JSON.stringify(state, null, 2), 'application/json'))))),
     !demo && h('div', { className: 'card' }, h('h2', null, 'Sicherheit'), field('Automatisch sperren nach', wait), h('div', { className: 'stack' }, btn('Jetzt sperren', lock), bio ? btn('Fingerabdruck ausschalten', () => disableBio().then(() => { render(); toast('Fingerabdruck ausgeschaltet. Den Passkey „Finanztool“ kannst du im Passwortmanager löschen.'); }, (e) => toast(e.message))) : bioOk && btn('Fingerabdruck einrichten', enableBio), btn('Passwort ändern', changePassword), btn('Alle Daten löschen', wipeDialog, 'danger'))),
-    h('p', { className: 'muted' }, 'Version 0.4.2, Stufe 1. Restschuld und Bausparstand trägst du noch selbst ein, die Berechnung folgt in Stufe 2.')];
+    h('p', { className: 'muted' }, 'Version 0.5.0, Stufe 1. Restschuld und Bausparstand trägst du noch selbst ein, die Berechnung folgt in Stufe 2.')];
 }
 
 // ---------- Eingabemasken ----------
 /** Monatsroutine: alle Werte auf einmal, leere Felder bleiben unverändert. */
-function quickUpdate() {
-  const date = dateInput(), rows = state.positions.map((p) => ({ p, input: h('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', placeholder: state.settings.hide ? '••••' : 'bisher ' + M.amountInput(M.valueAt(p, M.today()) ?? 0) }) }));
-  dialog('Werte aktualisieren', [h('p', { className: 'muted' }, 'Trage nur ein, was sich geändert hat. Leere Felder bleiben, wie sie sind.'), field('Stand vom', date), rows.map(({ p, input }) => field(`${p.name} in €`, input))], 'Speichern', async () => {
+function quickUpdate(onlyId) {
+  const date = dateInput(), items = state.positions.filter((p) => !onlyId || p.id === onlyId).flatMap((p) => (p.holdings ? p.holdings.map((x) => ({ p, x })) : [{ p }]))
+    .filter(({ x }) => !x || (M.valueAt(x, M.today()) ?? 1) > 0); // verkaufte Einzelwerte nicht mehr abfragen
+  const rows = items.map(({ p, x }) => ({ p, x, name: x ? `${x.name} (${p.name})` : p.name, input: h('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', placeholder: state.settings.hide ? '••••' : 'bisher ' + M.amountInput(M.valueAt(x ?? p, M.today()) ?? 0) }) }));
+  dialog('Werte aktualisieren', [h('p', { className: 'muted' }, 'Trage nur ein, was sich geändert hat. Leere Felder bleiben, wie sie sind.'), field('Stand vom', date), rows.map(({ name, input }) => field(`${name} in €`, input))], 'Speichern', async () => {
     const d = readDate(date), neu = [];
-    for (const { p, input } of rows) {
+    for (const { p, x, name, input } of rows) {
       if (!input.value.trim()) continue;
       const cents = M.parseAmount(input.value);
-      if (cents === null) { input.focus(); throw new Error(`${p.name}: Bitte einen Betrag wie 1.250,50 eingeben.`); }
-      neu.push([p.id, cents]);
+      if (cents === null) { input.focus(); throw new Error(`${name}: Bitte einen Betrag wie 1.250,50 eingeben.`); }
+      neu.push([p.id, x?.id, cents]);
     }
     if (!neu.length) throw new Error('Du hast noch keinen Wert eingetragen.');
-    await mutate((s) => { for (const [id, c] of neu) M.setValue(s.positions.find((x) => x.id === id), d, c); });
+    await mutate((s) => { for (const [id, xid, c] of neu) { const q = s.positions.find((y) => y.id === id); M.setValue(xid ? q.holdings.find((y) => y.id === xid) : q, d, c); M.deriveDepot(q); } });
     toast(neu.length === 1 ? '1 Wert aktualisiert.' : `${neu.length} Werte aktualisiert.`);
+  });
+}
+function editHolding(p, x) {
+  const name = h('input', { type: 'text', maxLength: 80, autocomplete: 'off', value: x?.name ?? '' }), val = amount(), date = dateInput();
+  const kind = select({ etf: 'ETF', aktie: 'Aktie', sonst: 'Sonstiges (Fonds, Anleihe, Krypto)', bar: 'Guthaben im Depot' }, x?.kind ?? 'etf');
+  const code = h('input', { type: 'text', maxLength: 12, autocomplete: 'off', autocapitalize: 'characters', value: x?.code ?? '' });
+  const shares = h('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', value: x?.shares === undefined ? '' : M.fmtShares(x.shares), placeholder: 'z. B. 12,5' }), cost = amount(x?.cost);
+  if (x && !state.settings.hide) val.placeholder = 'bisher ' + M.amountInput(M.valueAt(x, M.today()) ?? 0);
+  const kids = [!x && !p.holdings && p.values.length > 0 && h('p', { className: 'notice' }, 'Ab jetzt ist der Depotwert die Summe der Einzelwerte. Er stimmt erst, wenn du alle eingetragen hast.'),
+    field('Name', name), field('Art', kind), field(x ? 'Neuer Wert in €' : 'Aktueller Gesamtwert in €', val, x ? 'Leer lassen, wenn er gleich bleibt. Nach einem Verkauf 0 eintragen.' : 'Der Wert aller Anteile zusammen, nicht der Kurs.'), field('Stand vom', date),
+    h('details', { open: !!(x?.code || x?.shares !== undefined || x?.cost !== undefined) }, h('summary', null, 'Freiwillig: ISIN, Stück, Kaufwert'), field('ISIN oder WKN', code, 'Nur nötig, um gleiche Werte aus beiden Depots zusammenzufassen.'), field('Stückzahl', shares), field('Kaufwert gesamt in €', cost, 'Damit siehst du Gewinn oder Verlust.'))];
+  if (x) kids.push(btn('Einzelwert löschen', () => dialog(`„${x.name}“ löschen?`, [h('p', null, 'Er verschwindet auch aus dem bisherigen Verlauf. Nach einem Verkauf trage besser den Wert 0 ein.')], 'Löschen', async () => {
+    await mutate((s) => { const q = s.positions.find((y) => y.id === p.id); q.holdings = q.holdings.filter((y) => y.id !== x.id); if (q.holdings.length) M.deriveDepot(q); else delete q.holdings; });
+    document.querySelectorAll('dialog').forEach((d) => d.close());
+  }, true), 'link danger'));
+  dialog(x ? 'Einzelwert bearbeiten' : 'Einzelwert hinzufügen', kids, 'Speichern', async () => {
+    const data = { name: readName(name), kind: kind.value, code: code.value.replace(/\s/g, '').toUpperCase(), shares: M.parseShares(shares.value), cost: cost.value.trim() ? readAmount(cost) : undefined };
+    if (data.code && !/^([A-Z]{2}[A-Z0-9]{9}[0-9]|[A-Z0-9]{6})$/.test(data.code)) throw new Error('Eine ISIN hat 12 Zeichen, eine WKN 6. Du kannst das Feld auch leer lassen.');
+    if (data.shares === null) throw new Error('Bitte eine Stückzahl wie 12,5 eingeben.');
+    const neu = x && !val.value.trim() ? null : { date: readDate(date), cents: readAmount(val) };
+    await mutate((s) => {
+      const q = s.positions.find((y) => y.id === p.id), old = x && q.holdings.find((y) => y.id === x.id);
+      const t = old ?? { id: M.newId(), values: [] };
+      Object.assign(t, data);
+      if (neu) M.setValue(t, neu.date, neu.cents);
+      if (!old) (q.holdings ??= []).push(t);
+      M.deriveDepot(q);
+    });
   });
 }
 function editPosition(p, startType = 'wohnung') {
@@ -460,7 +516,7 @@ function editPosition(p, startType = 'wohnung') {
   type.addEventListener('change', () => { liquid.checked = M.TYPES[type.value].liquid; sync(); });
   sync();
   // Vermögen kann beim Bearbeiten nicht zur Schuld werden (und umgekehrt): Das würde den ganzen Verlauf umdrehen.
-  if (p) for (const o of type.options) o.disabled = M.TYPES[o.value].side !== M.sideOf(p);
+  if (p) for (const o of type.options) o.disabled = M.TYPES[o.value].side !== M.sideOf(p) || (!!p.holdings && o.value !== 'etf');
   const kids = [field('Art', type), field('Name', name), liquidRow, linkRow];
   if (!p) kids.push(field('Aktueller Wert oder Restschuld in €', val), field('Stand vom', date));
   kids.push(bauRow);

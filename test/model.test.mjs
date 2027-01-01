@@ -11,6 +11,19 @@ test('Prozentwerte', () => {
   for (const [t, v] of [['1,25', 1250], ['0.1', 100], ['2,35 %', 2350], ['', undefined], ['abc', null], ['-1', null], ['100', null]]) assert.equal(M.parsePercent(t), v, t);
   assert.equal(M.fmtPercent(1250), '1,25');
 });
+test('Einzelwerte: Summe, Zusammenfassung, Prüfung', () => {
+  for (const [t, v] of [['12,5', 12500000], ['1.234', 1234000000], ['0,000001', 1], ['', undefined], ['1.5', null], ['-1', null]]) assert.equal(M.parseShares(t), v, t);
+  const x = (id, code, values) => ({ id, name: id, kind: 'etf', code, values: values.map(([date, cents]) => ({ date, cents })) });
+  const p = pos('d', 'etf', [['2024-01-01', 500], ['2024-06-01', 999]], { holdings: [x('a', 'AAAAAA', [['2024-03-01', 100], ['2024-06-01', 200]]), x('b', '', [['2024-04-01', 50]])] });
+  M.deriveDepot(p);
+  assert.deepEqual(p.values.map((v) => [v.date, v.cents]), [['2024-01-01', 500], ['2024-03-01', 100], ['2024-04-01', 150], ['2024-06-01', 250]]);
+  const q = pos('e', 'etf', [['2024-06-01', 30]], { holdings: [x('anders', 'AAAAAA', [['2024-06-01', 30]])] });
+  const s = { ...M.emptyState(), positions: [p, q] }; M.validate(s);
+  const all = M.allHoldings(s, '2024-07-01'); assert.deepEqual(all.map((y) => [y.cents, y.parts.length]), [[230, 2], [50, 1]]);
+  assert.equal(all.reduce((t, y) => t + y.cents, 0), M.totals(s, '2024-07-01').assets);
+  assert.match(M.toCsv(s), /"Einzelwert";"d";"ETFs";"a \(AAAAAA\)"/);
+  p.type = 'konto'; assert.throws(() => M.validate(s));
+});
 test('Nettovermögen, verfügbar, Schulden', () => {
   const s = { ...M.emptyState(), positions: [pos('w', 'wohnung', [['2024-01-01', 100], ['2025-01-01', 150]]), pos('e', 'etf', [['2024-06-01', 40]], { liquid: true }), pos('k', 'kredit', [['2024-01-01', 80]], { linkedTo: 'w' })] };
   assert.deepEqual(M.totals(s, '2024-12-31'), { assets: 140, debts: 80, liquid: 40, net: 60 });

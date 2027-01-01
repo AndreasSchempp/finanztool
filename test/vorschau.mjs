@@ -9,6 +9,8 @@ try {
     await v.goto('file://' + root + 'vorschau.html'); await v.getByRole('button', { name: /Demo ansehen/ }).click(); await v.locator('.chart').waitFor();
     for (const [i, t] of ['Überblick', 'Positionen', 'Zahlungen', 'Mehr'].entries()) { await v.locator('nav').getByText(t, { exact: true }).click(); await v.waitForTimeout(80); assert.ok(await v.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); if (shots) await v.screenshot({ path: `${shots}/v-${scheme}-${i}.png`, fullPage: true }); }
     await v.locator('nav').getByText('Positionen').click(); await v.locator('.item').first().click(); await v.waitForTimeout(80); if (shots) await v.screenshot({ path: `${shots}/v-${scheme}-4.png`, fullPage: true });
+    await v.locator('nav').getByText('Positionen').click(); await v.getByText('Depot A').click(); await v.waitForTimeout(80); if (shots) await v.screenshot({ path: `${shots}/v-${scheme}-6.png`, fullPage: true });
+    await v.locator('nav').getByText('Positionen').click(); await v.getByRole('button', { name: 'Alle ETFs und Aktien ansehen' }).click(); await v.waitForTimeout(80); if (shots) await v.screenshot({ path: `${shots}/v-${scheme}-7.png`, fullPage: true });
     await v.locator('nav').getByText('Überblick').click(); await v.getByRole('button', { name: 'Werte aktualisieren' }).click(); if (shots) await v.screenshot({ path: `${shots}/v-${scheme}-5.png` });
     assert.deepEqual(e, []);
   }));
