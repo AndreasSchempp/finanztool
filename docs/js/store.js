@@ -9,10 +9,22 @@ const db = () => (dbp ??= new Promise((res, rej) => {
 
 export class Conflict extends Error { constructor() { super('Die Daten wurden in einem anderen Fenster geändert. Bitte neu entsperren.'); } }
 
-export async function load() {
+/** Angaben zum Fingerabdruck. Bleiben auf diesem Gerät und sind nie Teil eines Backups. */
+export const loadBio = () => read('fingerabdruck');
+export async function saveBio(value) {
   const d = await db();
   return new Promise((res, rej) => {
-    const r = d.transaction('tresor').objectStore('tresor').get('aktuell');
+    const tx = d.transaction('tresor', 'readwrite'), s = tx.objectStore('tresor');
+    if (value) s.put(value, 'fingerabdruck'); else s.delete('fingerabdruck');
+    tx.oncomplete = () => res();
+    tx.onabort = tx.onerror = () => rej(tx.error);
+  });
+}
+export const load = () => read('aktuell');
+async function read(key) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const r = d.transaction('tresor').objectStore('tresor').get(key);
     r.onsuccess = () => res(r.result ?? null);
     r.onerror = () => rej(r.error);
   });

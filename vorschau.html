@@ -2,7 +2,7 @@
 <html lang="de" data-vorschau>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QPX5DJ0VB2T/XVanqVBZLrHt111W2ptugDSuLXlAmdQ='; style-src 'sha256-xIqV92Ptado95hhliz/IfLa1RUZuAAyf9pk1NJ/p8q0='; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xk8V+XYGWoL/MniNt9RbeVuP9MYk9nsBIXDnKnZSBYs='; style-src 'sha256-6Ytev4gg0HpegyFdH2GD7ILXEqZL0HyH+6bKmXZQPi0='; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
@@ -81,6 +81,9 @@ button.light { display: flex; justify-content: center; align-items: center; gap:
 .note { background: var(--page); border-radius: 10px; padding: 10px 12px; font-size: 14px; overflow-wrap: anywhere; }
 .item > .icon { width: 16px; height: 16px; color: var(--ink2); margin-left: -4px; } .row2.gap { margin-bottom: 14px; }
 .gap > button { padding: 10px 6px; font-size: 15px; white-space: nowrap; }
+.or { text-align: center; margin: 14px 0; }
+fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 0; margin: 0 0 14px; min-width: 0; } legend { font-size: 14px; font-weight: 600; padding: 0 6px; }
+.bau { margin: 4px 0 16px; } .bau .between { font-size: 15px; } .meter { height: 8px; border-radius: 4px; background: var(--tint); margin-bottom: 6px; overflow: hidden; }
 </style>
 </head>
 <body>
@@ -101,9 +104,11 @@ const TYPES = {
   kredit:    { label: 'Kredit', side: 'debt', liquid: false },
   schuld:    { label: 'Sonstige Schuld', side: 'debt', liquid: false },
 };
-const KINDS = { einkommen: 'Einkommen', bonus: 'Bonus und Sonderzahlungen', kosten: 'Laufende Kosten', rate: 'Kreditraten', sparen: 'Sparen' };
+const KINDS = { einkommen: 'Einkommen', bonus: 'Bonus und Sonderzahlungen', zufluss: 'Geschenke und Sonstiges', kosten: 'Laufende Kosten', rate: 'Kreditraten', sparen: 'Sparen' };
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-const INTERVALS = { 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' };
+/** Unregelmäßige Einnahmen: eigene Jahressumme, zählen nicht zum monatlichen Rest. */
+const EXTRA = ['bonus', 'zufluss'];
+const INTERVALS = { 0: 'einmalig', 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' };
 
 /** Eigene Kategorie schlägt die Standardbezeichnung. */
 const labelOf = (p) => p.category || TYPES[p.type].label;
@@ -142,6 +147,15 @@ const nf2 = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' 
 const eur = (c) => nf0.format(Math.round(c / 100) || 0);
 const eur2 = (c) => nf2.format(c / 100);
 const amountInput = (c) => (c / 100).toLocaleString('de-DE', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+
+/** Prozent mit bis zu drei Nachkommastellen als ganze Tausendstel, z. B. „1,25“ -> 1250. Leer -> undefined, ungültig -> null. */
+function parsePercent(text) {
+  const s = String(text).replace(/[\s\u00a0%]/g, '').replace(',', '.');
+  if (!s) return undefined;
+  if (!/^\d{1,2}(\.\d{1,3})?$/.test(s)) return null;
+  return Math.round(Number(s) * 1000);
+}
+const fmtPercent = (m) => (m / 1000).toLocaleString('de-DE', { maximumFractionDigits: 3 });
 
 // ---- Auswertung ----
 /** Letzter bekannter Wert am Stichtag, sonst null. values ist nach Datum sortiert. */
@@ -186,9 +200,10 @@ function linkedDebts(state, id, date) {
   return state.positions.filter((p) => p.linkedTo === id && sideOf(p) === 'debt').reduce((s, p) => s + (valueAt(p, date) ?? 0), 0);
 }
 const monthly = (f) => f.cents / f.months;
-/** Regelmäßiges Einkommen minus Ausgaben und Sparen, pro Monat. Boni zählen bewusst nicht mit: Sie sind unsicher und kommen nicht jeden Monat. */
-const flowRest = (flows) => flowSum(flows.filter((f) => f.kind === 'einkommen')) - flowSum(flows.filter((f) => f.kind !== 'einkommen' && f.kind !== 'bonus'));
-const yearly = (flows) => Math.round(flows.reduce((s, f) => s + (f.cents * 12) / f.months, 0));
+/** Regelmäßiges Einkommen minus Ausgaben und Sparen, pro Monat. Boni und Geschenke zählen bewusst nicht mit: Sie sind unsicher und kommen nicht jeden Monat. */
+const flowRest = (flows) => flowSum(flows.filter((f) => f.kind === 'einkommen')) - flowSum(flows.filter((f) => f.kind !== 'einkommen' && !EXTRA.includes(f.kind)));
+/** Jahressumme. Einmaliges zählt ab seinem Datum zwölf Monate lang mit. */
+const yearly = (flows, date = today()) => Math.round(flows.reduce((s, f) => s + (f.months ? (f.cents * 12) / f.months : f.date > yearBefore(date) && f.date <= date ? f.cents : 0), 0));
 const flowSum = (flows) => Math.round(flows.reduce((s, f) => s + monthly(f), 0));
 
 // ---- Änderungen (arbeiten auf einer Kopie, die der Aufrufer bereitstellt) ----
@@ -213,10 +228,14 @@ function validate(s) {
   for (const p of s.positions) {
     ok(p && typeof p.id === 'string' && !ids.has(p.id), 'Position'); ids.add(p.id);
     ok(Object.hasOwn(TYPES, p.type) && typeof p.name === 'string' && typeof p.liquid === 'boolean' && typeof p.category === 'string' && typeof p.note === 'string', 'Position');
+    if (p.bau !== undefined) {
+      const b = p.bau, rate = (x) => x === undefined || (Number.isInteger(x) && x >= 0 && x < 100_000);
+      ok(p.type === 'bausparer' && b && typeof b.tarif === 'string' && typeof b.gruppe === 'string' && (b.summe === undefined || (cents(b.summe) && b.summe > 0)) && rate(b.guthabenzins) && rate(b.darlehenszins), 'Bausparvertrag');
+    }
     ok(Array.isArray(p.values) && p.values.every((v, i) => isDate(v.date) && cents(v.cents) && (!i || p.values[i - 1].date < v.date)), 'Werte');
   }
   for (const p of s.positions) ok(p.linkedTo === null || ids.has(p.linkedTo), 'Verknüpfung');
-  for (const f of s.flows) ok(f && typeof f.id === 'string' && typeof f.name === 'string' && (f.positionId === null || ids.has(f.positionId)) && Object.hasOwn(KINDS, f.kind) && Object.hasOwn(INTERVALS, f.months) && (f.month === undefined || (Number.isInteger(f.month) && f.month >= 1 && f.month <= 12)) && cents(f.cents), 'Zahlung');
+  for (const f of s.flows) ok(f && typeof f.id === 'string' && typeof f.name === 'string' && (f.positionId === null || ids.has(f.positionId)) && Object.hasOwn(KINDS, f.kind) && Object.hasOwn(INTERVALS, f.months) && (f.months === 0 ? EXTRA.includes(f.kind) && isDate(f.date) : f.date === undefined) && (f.month === undefined || (Number.isInteger(f.month) && f.month >= 1 && f.month <= 12)) && cents(f.cents), 'Zahlung');
   ok(s.settings && Object.hasOwn(THEMES, s.settings.theme) && Object.hasOwn(LOCK_MINUTES, s.settings.lock) && typeof s.settings.hide === 'boolean', 'Einstellungen');
   ok(s.lastBackup === null || isDate(s.lastBackup), 'Backup-Datum');
   return s;
@@ -231,12 +250,12 @@ function toCsv(state) {
     rows.push([q(sideOf(p) === 'debt' ? 'Schuld' : 'Vermögen'), q(p.name), q(labelOf(p)), q('Stand'), q(fmtDate(v.date)), num(v.cents)].join(';'));
   for (const f of state.flows) {
     const p = state.positions.find((x) => x.id === f.positionId);
-    rows.push([q(KINDS[f.kind]), q(p?.name ?? ''), q(p ? labelOf(p) : ''), q(f.name), q(INTERVALS[f.months]), num(f.cents)].join(';'));
+    rows.push([q(KINDS[f.kind]), q(p?.name ?? ''), q(p ? labelOf(p) : ''), q(f.name), q(f.months ? INTERVALS[f.months] : 'einmalig ' + fmtDate(f.date)), num(f.cents)].join(';'));
   }
   return '\ufeff' + rows.join('\r\n') + '\r\n';
 }
 
-return { SCHEMA, TYPES, KINDS, MONTHS, INTERVALS, labelOf, THEMES, LOCK_MINUTES, sideOf, newId, emptyState, iso, today, isDate, yearBefore, fmtDate, parseAmount, eur, eur2, amountInput, valueAt, totals, yearChange, series, linkedDebts, monthly, flowRest, yearly, flowSum, setValue, removePosition, validate, toCsv };
+return { SCHEMA, TYPES, KINDS, MONTHS, EXTRA, INTERVALS, labelOf, THEMES, LOCK_MINUTES, sideOf, newId, emptyState, iso, today, isDate, yearBefore, fmtDate, parseAmount, eur, eur2, amountInput, parsePercent, fmtPercent, valueAt, totals, yearChange, series, linkedDebts, monthly, flowRest, yearly, flowSum, setValue, removePosition, validate, toCsv };
 })();
 const m_crypto = (() => {
 // Verschlüsselung mit den eingebauten Browser-Funktionen (Web Crypto), keine Fremdbibliothek.
@@ -273,6 +292,31 @@ function checkEnvelope(e) {
   if (!ok) throw new Error('Das ist keine gültige Backup-Datei dieser App.');
   return e;
 }
+// ---- Zusätzlicher Zugang per Fingerabdruck: derselbe Datenschlüssel, verpackt mit dem Passkey-Geheimnis ----
+async function bioKey(secret) {
+  const k = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: enc.encode('finanztool-fingerabdruck-v1') }, k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+/** Prüft das Passwort am Datensatz und verpackt danach den Datenschlüssel. */
+async function wrapKey(password, e, secret) {
+  await open(password, e);
+  const base = await crypto.subtle.importKey('raw', enc.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+  const raw = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: unb64(e.salt), iterations: e.iter }, base, 256));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad(e) }, await bioKey(secret), raw);
+  raw.fill(0);
+  return { iv, ct: new Uint8Array(ct) };
+}
+async function openWithSecret(wrapped, e, secret) {
+  checkEnvelope(e);
+  let raw;
+  try { raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: wrapped.iv, additionalData: aad(e) }, await bioKey(secret), wrapped.ct)); }
+  catch { throw new Error('Der Fingerabdruck passt nicht mehr zu diesen Daten. Bitte das Passwort verwenden.'); }
+  const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  raw.fill(0);
+  const session = { key, salt: e.salt, iter: e.iter };
+  return { session, data: await unseal(session, e) };
+}
 async function unseal(session, e) {
   let plain;
   try { plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(e.iv), additionalData: aad(e) }, session.key, unb64(e.ct)); }
@@ -287,7 +331,7 @@ async function open(password, envelope) {
   return { session, data: await unseal(session, e) };
 }
 
-return { ITERATIONS, WrongPassword, newSession, seal, checkEnvelope, unseal, open };
+return { ITERATIONS, WrongPassword, newSession, seal, checkEnvelope, wrapKey, openWithSecret, unseal, open };
 })();
 const m_store = (() => {
 // Speichert ausschließlich den verschlüsselten Datensatz in IndexedDB.
@@ -301,10 +345,22 @@ const db = () => (dbp ??= new Promise((res, rej) => {
 
 class Conflict extends Error { constructor() { super('Die Daten wurden in einem anderen Fenster geändert. Bitte neu entsperren.'); } }
 
-async function load() {
+/** Angaben zum Fingerabdruck. Bleiben auf diesem Gerät und sind nie Teil eines Backups. */
+const loadBio = () => read('fingerabdruck');
+async function saveBio(value) {
   const d = await db();
   return new Promise((res, rej) => {
-    const r = d.transaction('tresor').objectStore('tresor').get('aktuell');
+    const tx = d.transaction('tresor', 'readwrite'), s = tx.objectStore('tresor');
+    if (value) s.put(value, 'fingerabdruck'); else s.delete('fingerabdruck');
+    tx.oncomplete = () => res();
+    tx.onabort = tx.onerror = () => rej(tx.error);
+  });
+}
+const load = () => read('aktuell');
+async function read(key) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const r = d.transaction('tresor').objectStore('tresor').get(key);
     r.onsuccess = () => res(r.result ?? null);
     r.onerror = () => rej(r.error);
   });
@@ -336,7 +392,50 @@ async function wipe() {
   });
 }
 
-return { Conflict, load, save, wipe };
+return { Conflict, loadBio, saveBio, load, save, wipe };
+})();
+const m_bio = (() => {
+// Entsperren per Fingerabdruck: Ein Passkey (WebAuthn) liefert über die PRF-Erweiterung nach erfolgreicher
+// Prüfung ein Geheimnis. Nur damit lässt sich der verpackte Datenschlüssel öffnen. Kein Server beteiligt.
+const rnd = (n) => crypto.getRandomValues(new Uint8Array(n));
+const unsupported = () => new Error('Dieses Gerät oder dieser Browser unterstützt das Entsperren per Fingerabdruck leider nicht. Dein Passwort funktioniert weiter.');
+const readable = (e) => (e?.name === 'NotAllowedError' ? new Error('Fingerabdruck abgebrochen oder nicht erkannt.') : e?.name === 'NotSupportedError' ? unsupported() : e);
+
+async function available() {
+  try { return !!(await globalThis.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable()); } catch { return false; }
+}
+/** Fragt den Fingerabdruck ab und gibt das 32-Byte-Geheimnis zurück. */
+async function secret(id, salt) {
+  try {
+    const c = await navigator.credentials.get({ publicKey: { challenge: rnd(32), allowCredentials: [{ type: 'public-key', id }], userVerification: 'required', timeout: 60_000, extensions: { prf: { eval: { first: salt } } } } });
+    const s = c.getClientExtensionResults().prf?.results?.first;
+    if (!s) throw unsupported();
+    return new Uint8Array(s);
+  } catch (e) { throw readable(e); }
+}
+async function register() {
+  const salt = rnd(32);
+  let c;
+  try {
+    c = await navigator.credentials.create({ publicKey: {
+      challenge: rnd(32), rp: { name: 'Finanztool' }, user: { id: rnd(16), name: 'Finanztool', displayName: 'Finanztool' },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'required', userVerification: 'required' },
+      timeout: 60_000, extensions: { prf: { eval: { first: salt } } } } });
+  } catch (e) { throw readable(e); }
+  const id = new Uint8Array(c.rawId), prf = c.getClientExtensionResults().prf;
+  try {
+    if (!prf?.enabled) throw unsupported();
+    return { id, salt, secret: prf.results?.first ? new Uint8Array(prf.results.first) : await secret(id, salt) };
+  } catch (e) { forget(id); throw e; }
+}
+/** Bittet den Passwortmanager, den nicht mehr gebrauchten Passkey zu entfernen (wo unterstützt). */
+function forget(id) {
+  const s = btoa(String.fromCharCode(...id)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  try { globalThis.PublicKeyCredential?.signalUnknownCredential?.({ rpId: location.hostname, credentialId: s })?.catch(() => {}); } catch { /* freiwillig */ }
+}
+
+return { available, secret, register, forget };
 })();
 const m_demo = (() => {
 // Frei erfundene Beispieldaten, relativ zum heutigen Datum.
@@ -353,12 +452,17 @@ function demoState(now = new Date()) {
   pos('demo-wohnung', 'wohnung', 'Wohnung', false, (i) => (i % 4 ? null : 340000 + i * 1250));
   pos('demo-etf', 'etf', 'Welt-ETF', true, (i) => etf[i]);
   pos('demo-bausparer', 'bausparer', 'Bausparer', false, (i) => 9000 + i * 750);
+  s.positions.at(-1).bau = { tarif: 'Mustertarif', gruppe: 'Standard', summe: 50_000_00, guthabenzins: 100, darlehenszins: 1950 };
+  pos('demo-bausparer2', 'bausparer', 'Bausparer 2', false, (i) => 2000 + i * 300);
+  s.positions.at(-1).bau = { tarif: 'Mustertarif', gruppe: 'Schnell', summe: 20_000_00, guthabenzins: 50, darlehenszins: 2350 };
   pos('demo-stellplatz', 'stellplatz', 'Stellplatz Bodensee', false, (i) => (i % 4 ? null : 14000 - i * 250));
   pos('demo-kredit', 'kredit', 'Wohnungskredit', false, (i) => 238000 - i * 1650, 'demo-wohnung');
   const flow = (id, positionId, name, kind, eur, months) => s.flows.push({ id, positionId, name, kind, cents: eur * 100, months });
   flow('d0', null, 'Gehalt', 'einkommen', 3400, 1);
   flow('d9', null, 'Jahresbonus', 'bonus', 2500, 12);
   s.flows.at(-1).month = 3;
+  flow('d10', null, 'Geschenk', 'zufluss', 300, 0);
+  s.flows.at(-1).date = iso(new Date(now.getFullYear(), now.getMonth() - 2, 15));
   flow('d8', null, 'Lebenshaltung (geschätzt)', 'kosten', 900, 1);
   flow('d1', 'demo-wohnung', 'Hausgeld', 'kosten', 290, 1);
   flow('d2', 'demo-wohnung', 'Grundsteuer', 'kosten', 96, 3);
@@ -449,6 +553,7 @@ const m_ui = (() => {
 const M = m_model;
 const C = m_crypto;
 const S = m_store;
+const Bio = m_bio;
 const { demoState } = m_demo;
 const { lineChart } = m_chart;
 
@@ -457,7 +562,7 @@ const $app = document.getElementById('app'), $toast = document.getElementById('t
 
 // Entschlüsselte Daten und Schlüssel leben nur hier im Arbeitsspeicher.
 let state = null, session = null, rev = null, demo = false, storageOk = true;
-let lastActive = Date.now(), queue = Promise.resolve(), waitingSw = null;
+let lastActive = Date.now(), queue = Promise.resolve(), waitingSw = null, bio = null, bioOk = false;
 
 // ---------- Helfer ----------
 /** Baut Elemente nur über textContent/append: eingegebene Namen können nie als HTML laufen. */
@@ -607,9 +712,9 @@ setInterval(checkIdle, 10_000);
 document.addEventListener('visibilitychange', () => { document.body.classList.toggle('verdeckt', document.hidden); if (!document.hidden) checkIdle(); });
 
 async function start() {
-  let rec = null;
+  let rec = null; bio = null;
   storageOk = !PREVIEW && isSecureContext && !!globalThis.crypto?.subtle;
-  if (storageOk) try { rec = await S.load(); } catch { storageOk = false; }
+  if (storageOk) try { rec = await S.load(); bio = rec && (await S.loadBio()); if (bio && bio.forSalt !== rec.envelope.salt) { S.saveBio(null).catch(() => {}); bio = null; } bioOk = await Bio.available(); } catch { storageOk = false; }
   if (state) return;
   const page = h('div', { className: 'start' }, h('div', { className: 'brand' }, icon('etf')), h('h1', null, 'Finanztool'), h('p', { className: 'muted' }, 'Dein Vermögen im Blick. Verschlüsselt, offline, nur auf deinem Gerät.'));
   if (rec) page.append(unlockCard(rec));
@@ -620,17 +725,19 @@ async function start() {
     storageOk && btn('Backup wiederherstellen', () => restore(!!rec)),
     rec && btn('Passwort vergessen: alles löschen', wipeDialog, 'link danger')));
   $app.replaceChildren(page);
-  page.querySelector('input')?.focus();
+  if (!bio) page.querySelector('input')?.focus(); // mit Fingerabdruck soll die Tastatur nicht aufspringen
 }
 function unlockCard(rec) {
   const p = pw('current-password');
-  return h('div', { className: 'card' }, h('h2', null, 'Entsperren'), form([field('Passwort', p)], 'Entsperren', async () => {
-    const r = await C.open(p.value, rec.envelope);
+  const finish = async (r) => {
     // Frisch lesen: Ein anderes Fenster könnte inzwischen gespeichert haben.
     const now = await S.load();
     if (now?.rev !== rec.rev) { await start(); throw new S.Conflict(); }
     enter(M.validate(r.data), r.session, rec.rev);
-  }));
+  };
+  return h('div', { className: 'card' }, h('h2', null, 'Entsperren'), bio && form([], 'Mit Fingerabdruck entsperren', async () => finish(await C.openWithSecret(bio, rec.envelope, await Bio.secret(bio.id, bio.salt)))),
+    bio && h('p', { className: 'muted or' }, 'oder mit Passwort'),
+    form([field('Passwort', p)], bio ? 'Mit Passwort entsperren' : 'Entsperren', async () => finish(await C.open(p.value, rec.envelope))));
 }
 function createCard() {
   const a = pw('new-password'), b = pw('new-password');
@@ -658,6 +765,7 @@ async function restore(replaces) {
     const r = await C.open(p.value, env);
     const st = M.validate(r.data);
     enter(st, r.session, await S.save(await C.seal(r.session, st), null));
+    await disableBio(); render();
     toast('Backup wiederhergestellt.');
   });
 }
@@ -665,8 +773,27 @@ function wipeDialog() {
   const t = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none' });
   dialog('Alles löschen', [h('p', null, 'Alle Daten in dieser App werden gelöscht. Deine Backup-Dateien bleiben erhalten.'), field('Zur Bestätigung „löschen“ eintippen', t)], 'Endgültig löschen', async () => {
     if (t.value.trim().toLowerCase() !== 'löschen') throw new Error('Bitte „löschen“ eintippen.');
-    await S.wipe(); lock(); toast('Alle Daten gelöscht.');
+    await disableBio(); await S.wipe(); lock(); toast('Alle Daten gelöscht.');
   }, true);
+}
+function enableBio() {
+  const p = pw('current-password');
+  dialog('Fingerabdruck einrichten', [
+    h('p', { className: 'notice' }, 'Wer die Displaysperre deines Handys kennt (PIN oder Muster), kann die App dann meist auch öffnen.'),
+    h('p', { className: 'muted' }, 'Dein Passwort brauchst du weiterhin, etwa für Backups oder ein neues Handy. Dein Fingerabdruck verlässt das Handy nicht, die App sieht ihn nie. Es entsteht ein Passkey namens „Finanztool“ in deinem Passwortmanager.'),
+    field('Passwort zur Bestätigung', p)], 'Einrichten', async () => {
+    const env = (await S.load()).envelope;
+    await C.open(p.value, env); // erst das Passwort prüfen, dann den Passkey anlegen
+    const r = await Bio.register();
+    try { const neu = { id: r.id, salt: r.salt, forSalt: env.salt, ...(await C.wrapKey(p.value, env, r.secret)) }; await S.saveBio(neu); bio = neu; }
+    catch (e) { Bio.forget(r.id); throw e; }
+    render(); toast('Fingerabdruck eingerichtet.');
+  });
+}
+async function disableBio() {
+  const old = bio;
+  await S.saveBio(null); bio = null;
+  if (old) Bio.forget(old.id);
 }
 async function backup() {
   try {
@@ -696,7 +823,8 @@ function changePassword() {
     if (!alt) throw new Error('Die App ist gesperrt.');
     session = neu;
     try { await mutate(() => {}); } catch (e) { if (session === neu) session = alt; throw e; }
-    toast('Passwort geändert.');
+    const had = bio; await disableBio(); render();
+    toast(had ? 'Passwort geändert. Den Fingerabdruck bitte neu einrichten.' : 'Passwort geändert.');
   });
 }
 
@@ -767,7 +895,7 @@ function overview() {
 }
 function positionen() {
   const d = M.today(), t = M.totals(state, d);
-  const group = (title, side, sum) => { const ps = state.positions.filter((p) => M.sideOf(p) === side); return ps.length > 0 && h('div', { className: 'card' }, h('h2', null, title), h('ul', { className: 'list' }, ps.map((p) => h('li', null, h('button', { type: 'button', className: 'item', onclick: () => (location.hash = '#/positionen/' + p.id) }, badge(p), h('span', { className: 'grow' }, p.name, h('small', null, `${M.labelOf(p)}${latest(p) ? ' · Stand ' + M.fmtDate(latest(p).date) : ' · noch kein Wert'}`)), h('span', { className: 'num' }, eur(M.valueAt(p, d) ?? 0)))))), h('div', { className: 'sum' }, h('span', null, 'Summe'), h('span', { className: 'num' }, eur(sum)))); };
+  const group = (title, side, sum) => { const ps = state.positions.filter((p) => M.sideOf(p) === side); return ps.length > 0 && h('div', { className: 'card' }, h('h2', null, title), h('ul', { className: 'list' }, ps.map((p) => h('li', null, h('button', { type: 'button', className: 'item', onclick: () => (location.hash = '#/positionen/' + p.id) }, badge(p), h('span', { className: 'grow' }, p.name, h('small', null, `${M.labelOf(p)}${p.bau?.tarif || p.bau?.gruppe ? ' · ' + [p.bau.tarif, p.bau.gruppe].filter(Boolean).join(' ') : ''}${latest(p) ? ' · Stand ' + M.fmtDate(latest(p).date) : ' · noch kein Wert'}`)), h('span', { className: 'num' }, eur(M.valueAt(p, d) ?? 0)))))), h('div', { className: 'sum' }, h('span', null, 'Summe'), h('span', { className: 'num' }, eur(sum)))); };
   return [head('Positionen'), group('Vermögen', 'asset', t.assets), group('Schulden', 'debt', t.debts), h('div', { className: 'stack' }, btn('Position hinzufügen', () => editPosition(), 'primary'))];
 }
 function detail(id) {
@@ -780,26 +908,35 @@ function detail(id) {
       h('p', { className: 'muted' }, M.labelOf(p)),
       debt > 0 && h('p', null, `Dein Anteil: ${eur(v - debt)} (Wert minus ${eur(debt)} Restschuld)`), target && h('p', { className: 'muted' }, `Gehört zu: ${target.name}`),
       M.sideOf(p) === 'asset' && h('p', { className: 'muted' }, p.liquid ? 'Zählt als frei verfügbar.' : 'Zählt als gebundenes Vermögen.'),
+      p.bau && bauInfo(p.bau, v),
       p.note && h('p', { className: 'note' }, p.note),
       h('div', { className: 'row2' }, btn('Neuer Wert', () => editValue(p), 'primary'), btn('Bearbeiten', () => editPosition(p)))),
     p.values.filter((x) => x.date <= d).length > 1 && h('div', { className: 'card' }, h('h2', null, 'Entwicklung'), h('div', { id: 'verlauf' })),
     h('div', { className: 'card' }, h('h2', null, 'Werte'), p.values.length ? h('ul', { className: 'list' }, p.values.toReversed().map((x) => h('li', null, h('button', { type: 'button', className: 'item', 'aria-label': `${M.fmtDate(x.date)}, ${eur2(x.cents)}, bearbeiten`, onclick: () => editValue(p, x) }, h('span', null, M.fmtDate(x.date)), h('span', { className: 'num' }, eur2(x.cents)))))) : h('p', { className: 'muted' }, 'Noch keine Werte erfasst.')),
     h('div', { className: 'card' }, h('h2', null, 'Regelmäßige Zahlungen'), flowList(flows), btn('Zahlung hinzufügen', () => editFlow(null, id)))];
 }
+function bauInfo(b, v) {
+  const row = (k, x) => x && h('div', { className: 'between' }, h('span', { className: 'muted' }, k), h('span', null, x));
+  const pct = b.summe ? Math.floor((v / b.summe) * 100) : 0, fill = h('span', { className: 'fill' });
+  fill.style.width = Math.min(100, pct) + '%';
+  return h('div', { className: 'bau' }, b.summe && [h('div', { className: 'meter', role: 'img', 'aria-label': `${pct} Prozent der Bausparsumme angespart` }, fill), h('p', { className: 'muted' }, `${pct} % der Bausparsumme angespart`)],
+    row('Tarif', b.tarif), row('Tarifgruppe', b.gruppe), row('Bausparsumme', b.summe && eur(b.summe)),
+    row('Guthabenzins', b.guthabenzins !== undefined && M.fmtPercent(b.guthabenzins) + ' %'), row('Darlehenszins', b.darlehenszins !== undefined && M.fmtPercent(b.darlehenszins) + ' %'));
+}
 function flowList(flows, withPos) {
-  return flows.length ? h('ul', { className: 'list' }, flows.map((f) => h('li', null, h('button', { type: 'button', className: 'item', onclick: () => editFlow(f) }, h('span', { className: 'grow' }, f.name, h('small', null, `${withPos ? (f.positionId ? state.positions.find((p) => p.id === f.positionId).name + ' · ' : '') : ''}${f.months > 1 && f.kind !== 'bonus' ? eur2(f.cents) + ' ' : ''}${M.INTERVALS[f.months]}${f.month ? ', meist im ' + M.MONTHS[f.month - 1] : ''}`)), h('span', { className: 'num' }, eur2(f.kind === 'bonus' ? f.cents : Math.round(M.monthly(f)))), icon('weiter'))))) : h('p', { className: 'muted' }, 'Keine Zahlungen erfasst.');
+  return flows.length ? h('ul', { className: 'list' }, flows.map((f) => h('li', null, h('button', { type: 'button', className: 'item', onclick: () => editFlow(f) }, h('span', { className: 'grow' }, f.name, h('small', null, `${withPos ? (f.positionId ? state.positions.find((p) => p.id === f.positionId).name + ' · ' : '') : ''}${f.months > 1 && !M.EXTRA.includes(f.kind) ? eur2(f.cents) + ' ' : ''}${f.months ? M.INTERVALS[f.months] : 'einmalig am ' + M.fmtDate(f.date)}${f.month ? ', meist im ' + M.MONTHS[f.month - 1] : ''}`)), h('span', { className: 'num' }, eur2(M.EXTRA.includes(f.kind) ? f.cents : Math.round(M.monthly(f)))), icon('weiter'))))) : h('p', { className: 'muted' }, 'Keine Zahlungen erfasst.');
 }
 function kosten() {
   const sum = (...kinds) => M.flowSum(state.flows.filter((f) => kinds.includes(f.kind)));
-  const income = sum('einkommen'), rest = M.flowRest(state.flows), bonus = M.yearly(state.flows.filter((f) => f.kind === 'bonus'));
+  const income = sum('einkommen'), rest = M.flowRest(state.flows), extra = M.yearly(state.flows.filter((f) => M.EXTRA.includes(f.kind)));
   const fig = (label, c) => h('div', null, h('span', null, label), h('strong', null, eur(c)));
   return [head('Zahlungen'),
     h('section', { className: 'top' }, h('div', { className: 'lbl' }, income ? 'Bleibt pro Monat übrig' : 'Ausgaben und Sparen pro Monat'), h('div', { className: 'hero' }, eur(income ? rest : -rest)),
-      h('div', { className: 'delta' }, income ? (bonus ? `Dazu Boni: ${eur(bonus)} im Jahr` : 'Einkommen minus alle hier erfassten Zahlungen') : 'Trage dein Einkommen ein, um zu sehen, was übrig bleibt.'),
+      h('div', { className: 'delta' }, income ? (extra ? `Dazu Boni und Sonstiges: ${eur(extra)} im Jahr` : 'Einkommen minus alle hier erfassten Zahlungen') : 'Trage dein Einkommen ein, um zu sehen, was übrig bleibt.'),
       h('div', { className: 'figs' }, fig('Einkommen', income), fig('Ausgaben', sum('kosten', 'rate')), fig('Sparen', sum('sparen')))),
-    h('div', { className: 'row2 gap' }, btn('+ Einkommen', () => editFlow(null, null, 'einkommen'), 'primary'), btn('+ Bonus', () => editFlow(null, null, 'bonus')), btn('+ Zahlung', () => editFlow(null, null, 'kosten'))),
-    h('p', { className: 'muted' }, state.flows.length ? 'Tippe auf einen Eintrag, um ihn zu ändern oder zu löschen. Alle Beträge außer Boni sind auf den Monat umgerechnet.' : 'Noch keine Zahlungen erfasst.'),
-    Object.entries(M.KINDS).map(([k, title]) => { const fs = state.flows.filter((f) => f.kind === k); return fs.length > 0 && h('div', { className: 'card' }, h('h2', null, title), k === 'bonus' && h('p', { className: 'muted' }, 'Zählt nicht zum monatlichen Rest, weil Boni nicht jeden Monat kommen.'), flowList(fs, true), h('div', { className: 'sum' }, h('span', null, k === 'bonus' ? 'Pro Jahr' : 'Pro Monat'), h('span', { className: 'num' }, eur2(k === 'bonus' ? M.yearly(fs) : M.flowSum(fs))))); })].flat();
+    h('div', { className: 'row2 gap' }, btn('+ Einnahme', () => editFlow(null, null, 'einkommen'), 'primary'), btn('+ Ausgabe', () => editFlow(null, null, 'kosten'))),
+    h('p', { className: 'muted' }, state.flows.length ? 'Tippe auf einen Eintrag, um ihn zu ändern oder zu löschen. Regelmäßige Beträge sind auf den Monat umgerechnet.' : 'Noch keine Zahlungen erfasst.'),
+    Object.entries(M.KINDS).map(([k, title]) => { const fs = state.flows.filter((f) => f.kind === k); return fs.length > 0 && h('div', { className: 'card' }, h('h2', null, title), M.EXTRA.includes(k) && h('p', { className: 'muted' }, 'Zählt nicht zum monatlichen Rest. Einmaliges zählt zwölf Monate lang zur Jahressumme.'), flowList(fs, true), h('div', { className: 'sum' }, h('span', null, M.EXTRA.includes(k) ? 'Pro Jahr' : 'Pro Monat'), h('span', { className: 'num' }, eur2(M.EXTRA.includes(k) ? M.yearly(fs) : M.flowSum(fs))))); })].flat();
 }
 function mehr() {
   const plain = (what, fn) => dialog(`${what}-Export`, [h('p', { className: 'notice' }, 'Diese Datei ist nicht verschlüsselt. Jeder, der sie öffnet, sieht deine Daten.')], 'Trotzdem exportieren', fn);
@@ -813,8 +950,8 @@ function mehr() {
     h('div', { className: 'card' }, h('h2', null, 'Export'), h('div', { className: 'stack' },
       btn('Als CSV (Excel)', () => plain('CSV', () => download(`finanztool-${M.today()}.csv`, M.toCsv(state), 'text/csv'))),
       btn('Als JSON', () => plain('JSON', () => download(`finanztool-klartext-${M.today()}.json`, JSON.stringify(state, null, 2), 'application/json'))))),
-    !demo && h('div', { className: 'card' }, h('h2', null, 'Sicherheit'), field('Automatisch sperren nach', wait), h('div', { className: 'stack' }, btn('Jetzt sperren', lock), btn('Passwort ändern', changePassword), btn('Alle Daten löschen', wipeDialog, 'danger'))),
-    h('p', { className: 'muted' }, 'Version 0.3.0, Stufe 1. Restschuld und Bausparstand trägst du noch selbst ein, die Berechnung folgt in Stufe 2.')];
+    !demo && h('div', { className: 'card' }, h('h2', null, 'Sicherheit'), field('Automatisch sperren nach', wait), h('div', { className: 'stack' }, btn('Jetzt sperren', lock), bio ? btn('Fingerabdruck ausschalten', () => disableBio().then(() => { render(); toast('Fingerabdruck ausgeschaltet. Den Passkey „Finanztool“ kannst du im Passwortmanager löschen.'); }, (e) => toast(e.message))) : bioOk && btn('Fingerabdruck einrichten', enableBio), btn('Passwort ändern', changePassword), btn('Alle Daten löschen', wipeDialog, 'danger'))),
+    h('p', { className: 'muted' }, 'Version 0.4.0, Stufe 1. Restschuld und Bausparstand trägst du noch selbst ein, die Berechnung folgt in Stufe 2.')];
 }
 
 // ---------- Eingabemasken ----------
@@ -843,18 +980,31 @@ function editPosition(p, startType = 'wohnung') {
   const link = select({ '': 'Keine Verknüpfung', ...Object.fromEntries(state.positions.filter((x) => M.sideOf(x) === 'asset' && x.id !== p?.id).map((x) => [x.id, x.name])) }, p?.linkedTo ?? '');
   const val = amount(), date = dateInput();
   const liquidRow = check('Frei verfügbar (könnte ich kurzfristig nutzen)', liquid), linkRow = field('Finanziert', link);
-  const sync = () => { const debt = M.TYPES[type.value].side === 'debt'; liquidRow.hidden = debt; linkRow.hidden = !debt; };
+  const text = (v, ph) => h('input', { type: 'text', maxLength: 60, autocomplete: 'off', value: v ?? '', placeholder: ph });
+  const pct = (v) => h('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', value: v === undefined ? '' : M.fmtPercent(v), placeholder: 'z. B. 1,25' });
+  const b = p?.bau ?? {}, tarif = text(b.tarif, 'Name laut Vertrag'), gruppe = text(b.gruppe, 'z. B. Standard, Schnell, Langzeit'), summe = amount(b.summe), gz = pct(b.guthabenzins), dz = pct(b.darlehenszins);
+  const bauRow = h('fieldset', null, h('legend', null, 'Bausparvertrag (alles freiwillig)'), field('Tarif', tarif), field('Tarifgruppe oder Variante', gruppe), field('Bausparsumme in €', summe), field('Guthabenzins in %', gz), field('Darlehenszins in %', dz, 'Der gebundene Sollzins laut Vertrag.'));
+  const readBau = () => {
+    if (type.value !== 'bausparer') return undefined;
+    const z = (i, n) => { const v = M.parsePercent(i.value); if (v === null) throw new Error(`${n}: Bitte einen Prozentwert wie 1,25 eingeben.`); return v; };
+    const s = summe.value.trim() ? readAmount(summe) : undefined;
+    if (s === 0) throw new Error('Die Bausparsumme muss größer als 0 sein.');
+    const r = { tarif: tarif.value.trim(), gruppe: gruppe.value.trim(), summe: s, guthabenzins: z(gz, 'Guthabenzins'), darlehenszins: z(dz, 'Darlehenszins') };
+    return Object.values(r).some((x) => x !== undefined && x !== '') ? r : undefined;
+  };
+  const sync = () => { const debt = M.TYPES[type.value].side === 'debt'; liquidRow.hidden = debt; linkRow.hidden = !debt; bauRow.hidden = type.value !== 'bausparer'; };
   type.addEventListener('change', () => { liquid.checked = M.TYPES[type.value].liquid; sync(); });
   sync();
   // Vermögen kann beim Bearbeiten nicht zur Schuld werden (und umgekehrt): Das würde den ganzen Verlauf umdrehen.
   if (p) for (const o of type.options) o.disabled = M.TYPES[o.value].side !== M.sideOf(p);
   const kids = [field('Art', type), field('Name', name), liquidRow, linkRow];
   if (!p) kids.push(field('Aktueller Wert oder Restschuld in €', val), field('Stand vom', date));
+  kids.push(bauRow);
   kids.push(h('details', { open: !!(p?.category || p?.note) }, h('summary', null, 'Eigene Kategorie und Notiz'), field('Eigene Kategorie', category, 'Ersetzt die Bezeichnung der Art.'), field('Notiz', note)));
   if (p) kids.push(btn('Position löschen', () => dialog(`„${p.name}“ löschen?`, [h('p', null, 'Auch alle Werte und Zahlungen dieser Position werden gelöscht. Bei einem Verkauf trage besser den Wert 0 ein, dann bleibt der Verlauf erhalten.')], 'Löschen', async () => { await mutate((s) => M.removePosition(s, p.id)); location.hash = '#/positionen'; document.querySelectorAll('dialog').forEach((d) => d.close()); }, true), 'link danger'));
   dialog(p ? 'Position bearbeiten' : 'Position hinzufügen', kids, 'Speichern', async () => {
     const debt = M.TYPES[type.value].side === 'debt';
-    const base = { type: type.value, name: readName(name), category: category.value.trim(), note: note.value.trim(), liquid: !debt && liquid.checked, linkedTo: debt && link.value ? link.value : null };
+    const base = { type: type.value, name: readName(name), category: category.value.trim(), note: note.value.trim(), bau: readBau(), liquid: !debt && liquid.checked, linkedTo: debt && link.value ? link.value : null };
     const first = p ? null : { date: readDate(date), cents: readAmount(val) };
     await mutate((s) => { if (p) Object.assign(s.positions.find((x) => x.id === p.id), base); else s.positions.push({ id: M.newId(), ...base, values: [first] }); });
   });
@@ -872,16 +1022,22 @@ function editFlow(f, positionId = null, startKind) {
   const pos = select({ '': 'Keiner Position (allgemein)', ...Object.fromEntries(state.positions.map((p) => [p.id, p.name])) }, f?.positionId ?? positionId ?? '');
   const suggest = () => ({ kredit: 'rate', etf: 'sparen', bausparer: 'sparen', konto: 'sparen' }[state.positions.find((p) => p.id === pos.value)?.type] ?? 'kosten');
   const name = h('input', { type: 'text', maxLength: 60, autocomplete: 'off', value: f?.name ?? '' }), kind = select(M.KINDS, f?.kind ?? startKind ?? suggest());
-  const val = amount(f?.cents), months = select(M.INTERVALS, String(f?.months ?? (startKind === 'bonus' ? 12 : 1)));
+  const val = amount(f?.cents), months = select(M.INTERVALS, String(f?.months ?? 1)), date = dateInput(f?.date);
   const month = select({ '': 'Keine Angabe', ...Object.fromEntries(M.MONTHS.map((m, i) => [i + 1, m])) }, String(f?.month ?? ''));
-  const monthRow = field('Kommt meist im', month), sync = () => { monthRow.hidden = kind.value !== 'bonus' || months.value !== '12'; };
-  kind.addEventListener('change', () => { if (!f && kind.value === 'bonus') months.value = '12'; sync(); });
+  const monthRow = field('Kommt meist im', month), dateRow = field('Erhalten am', date, 'Ins Vermögen kommt das Geld, sobald du den Kontostand aktualisierst.');
+  const sync = () => {
+    const extra = M.EXTRA.includes(kind.value);
+    months.options[0].disabled = months.options[0].hidden = !extra; // „einmalig“ gibt es nur bei unregelmäßigen Einnahmen
+    if (!extra && months.value === '0') months.value = '1';
+    monthRow.hidden = !extra || months.value !== '12'; dateRow.hidden = months.value !== '0';
+  };
+  kind.addEventListener('change', () => { if (!f) months.value = { bonus: '12', zufluss: '0' }[kind.value] ?? '1'; sync(); });
   months.addEventListener('change', sync); sync();
-  if (!f) pos.addEventListener('change', () => { if (pos.value && kind.value !== 'einkommen' && kind.value !== 'bonus') kind.value = suggest(); sync(); });
-  const kids = [field('Art', kind), field('Bezeichnung', name, 'Zum Beispiel Gehalt, Hausgeld oder Sparplan.'), field('Betrag in €', val, 'Bei Gehalt und Bonus den Nettobetrag.'), field('Rhythmus', months), monthRow, field('Gehört zu', pos)];
+  if (!f) pos.addEventListener('change', () => { if (pos.value && kind.value !== 'einkommen' && !M.EXTRA.includes(kind.value)) kind.value = suggest(); sync(); });
+  const kids = [field('Art', kind), field('Bezeichnung', name, 'Zum Beispiel Gehalt, Geschenk, Hausgeld oder Sparplan.'), field('Betrag in €', val, 'Bei Gehalt und Bonus den Nettobetrag.'), field('Rhythmus', months), monthRow, dateRow, field('Gehört zu', pos)];
   if (f) kids.push(btn('Zahlung löschen', async (e) => { const d = e.target.closest('dialog'); try { await mutate((s) => { s.flows = s.flows.filter((x) => x.id !== f.id); }); d.close(); } catch (x) { toast(x.message); } }, 'link danger'));
-  dialog(f ? 'Zahlung bearbeiten' : startKind === 'einkommen' ? 'Einkommen hinzufügen' : startKind === 'bonus' ? 'Bonus hinzufügen' : 'Zahlung hinzufügen', kids, 'Speichern', async () => {
-    const data = { positionId: pos.value || null, name: readName(name), kind: kind.value, cents: readAmount(val), months: Number(months.value), month: monthRow.hidden || !month.value ? undefined : Number(month.value) };
+  dialog(f ? 'Zahlung bearbeiten' : startKind === 'einkommen' ? 'Einnahme hinzufügen' : 'Zahlung hinzufügen', kids, 'Speichern', async () => {
+    const data = { positionId: pos.value || null, name: readName(name), kind: kind.value, cents: readAmount(val), months: Number(months.value), month: monthRow.hidden || !month.value ? undefined : Number(month.value), date: dateRow.hidden ? undefined : readDate(date) };
     await mutate((s) => { if (f) Object.assign(s.flows.find((x) => x.id === f.id), data); else s.flows.push({ id: M.newId(), ...data }); });
   });
 }

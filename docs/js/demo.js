@@ -12,12 +12,17 @@ export function demoState(now = new Date()) {
   pos('demo-wohnung', 'wohnung', 'Wohnung', false, (i) => (i % 4 ? null : 340000 + i * 1250));
   pos('demo-etf', 'etf', 'Welt-ETF', true, (i) => etf[i]);
   pos('demo-bausparer', 'bausparer', 'Bausparer', false, (i) => 9000 + i * 750);
+  s.positions.at(-1).bau = { tarif: 'Mustertarif', gruppe: 'Standard', summe: 50_000_00, guthabenzins: 100, darlehenszins: 1950 };
+  pos('demo-bausparer2', 'bausparer', 'Bausparer 2', false, (i) => 2000 + i * 300);
+  s.positions.at(-1).bau = { tarif: 'Mustertarif', gruppe: 'Schnell', summe: 20_000_00, guthabenzins: 50, darlehenszins: 2350 };
   pos('demo-stellplatz', 'stellplatz', 'Stellplatz Bodensee', false, (i) => (i % 4 ? null : 14000 - i * 250));
   pos('demo-kredit', 'kredit', 'Wohnungskredit', false, (i) => 238000 - i * 1650, 'demo-wohnung');
   const flow = (id, positionId, name, kind, eur, months) => s.flows.push({ id, positionId, name, kind, cents: eur * 100, months });
   flow('d0', null, 'Gehalt', 'einkommen', 3400, 1);
   flow('d9', null, 'Jahresbonus', 'bonus', 2500, 12);
   s.flows.at(-1).month = 3;
+  flow('d10', null, 'Geschenk', 'zufluss', 300, 0);
+  s.flows.at(-1).date = iso(new Date(now.getFullYear(), now.getMonth() - 2, 15));
   flow('d8', null, 'Lebenshaltung (geschätzt)', 'kosten', 900, 1);
   flow('d1', 'demo-wohnung', 'Hausgeld', 'kosten', 290, 1);
   flow('d2', 'demo-wohnung', 'Grundsteuer', 'kosten', 96, 3);

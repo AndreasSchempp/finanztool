@@ -19,6 +19,7 @@ Browserdaten gehören zur Internetadresse. Zieht die App um, vorher ein Backup e
 - Gespeichert wird nur der verschlüsselte Datensatz (IndexedDB). Klartext gibt es nur im Arbeitsspeicher, solange die App entsperrt ist
 - Die Content Security Policy blockiert Verbindungen des App-Codes (`connect-src 'none'`). Nur der Browser selbst holt App-Updates von der eigenen Adresse
 - Nicht geschützt: kompromittiertes Gerät, schädliche Browser-Erweiterungen, übernommenes GitHub-Konto, andere Seiten unter derselben github.io-Adresse, vergessenes Passwort
+- Fingerabdruck (freiwillig): Ein Passkey gibt per WebAuthn-PRF ein Geheimnis frei, das den Datenschlüssel entpackt. Der verpackte Schlüssel bleibt auf dem Gerät. Auch die Displaysperre (PIN, Muster) kann den Passkey freigeben
 - CSV- und JSON-Export sind unverschlüsselt
 
 ## Entwickeln

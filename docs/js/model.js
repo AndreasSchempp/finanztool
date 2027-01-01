@@ -11,9 +11,11 @@ export const TYPES = {
   kredit:    { label: 'Kredit', side: 'debt', liquid: false },
   schuld:    { label: 'Sonstige Schuld', side: 'debt', liquid: false },
 };
-export const KINDS = { einkommen: 'Einkommen', bonus: 'Bonus und Sonderzahlungen', kosten: 'Laufende Kosten', rate: 'Kreditraten', sparen: 'Sparen' };
+export const KINDS = { einkommen: 'Einkommen', bonus: 'Bonus und Sonderzahlungen', zufluss: 'Geschenke und Sonstiges', kosten: 'Laufende Kosten', rate: 'Kreditraten', sparen: 'Sparen' };
 export const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-export const INTERVALS = { 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' };
+/** Unregelmäßige Einnahmen: eigene Jahressumme, zählen nicht zum monatlichen Rest. */
+export const EXTRA = ['bonus', 'zufluss'];
+export const INTERVALS = { 0: 'einmalig', 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' };
 
 /** Eigene Kategorie schlägt die Standardbezeichnung. */
 export const labelOf = (p) => p.category || TYPES[p.type].label;
@@ -52,6 +54,15 @@ const nf2 = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' 
 export const eur = (c) => nf0.format(Math.round(c / 100) || 0);
 export const eur2 = (c) => nf2.format(c / 100);
 export const amountInput = (c) => (c / 100).toLocaleString('de-DE', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+
+/** Prozent mit bis zu drei Nachkommastellen als ganze Tausendstel, z. B. „1,25“ -> 1250. Leer -> undefined, ungültig -> null. */
+export function parsePercent(text) {
+  const s = String(text).replace(/[\s\u00a0%]/g, '').replace(',', '.');
+  if (!s) return undefined;
+  if (!/^\d{1,2}(\.\d{1,3})?$/.test(s)) return null;
+  return Math.round(Number(s) * 1000);
+}
+export const fmtPercent = (m) => (m / 1000).toLocaleString('de-DE', { maximumFractionDigits: 3 });
 
 // ---- Auswertung ----
 /** Letzter bekannter Wert am Stichtag, sonst null. values ist nach Datum sortiert. */
@@ -96,9 +107,10 @@ export function linkedDebts(state, id, date) {
   return state.positions.filter((p) => p.linkedTo === id && sideOf(p) === 'debt').reduce((s, p) => s + (valueAt(p, date) ?? 0), 0);
 }
 export const monthly = (f) => f.cents / f.months;
-/** Regelmäßiges Einkommen minus Ausgaben und Sparen, pro Monat. Boni zählen bewusst nicht mit: Sie sind unsicher und kommen nicht jeden Monat. */
-export const flowRest = (flows) => flowSum(flows.filter((f) => f.kind === 'einkommen')) - flowSum(flows.filter((f) => f.kind !== 'einkommen' && f.kind !== 'bonus'));
-export const yearly = (flows) => Math.round(flows.reduce((s, f) => s + (f.cents * 12) / f.months, 0));
+/** Regelmäßiges Einkommen minus Ausgaben und Sparen, pro Monat. Boni und Geschenke zählen bewusst nicht mit: Sie sind unsicher und kommen nicht jeden Monat. */
+export const flowRest = (flows) => flowSum(flows.filter((f) => f.kind === 'einkommen')) - flowSum(flows.filter((f) => f.kind !== 'einkommen' && !EXTRA.includes(f.kind)));
+/** Jahressumme. Einmaliges zählt ab seinem Datum zwölf Monate lang mit. */
+export const yearly = (flows, date = today()) => Math.round(flows.reduce((s, f) => s + (f.months ? (f.cents * 12) / f.months : f.date > yearBefore(date) && f.date <= date ? f.cents : 0), 0));
 export const flowSum = (flows) => Math.round(flows.reduce((s, f) => s + monthly(f), 0));
 
 // ---- Änderungen (arbeiten auf einer Kopie, die der Aufrufer bereitstellt) ----
@@ -123,10 +135,14 @@ export function validate(s) {
   for (const p of s.positions) {
     ok(p && typeof p.id === 'string' && !ids.has(p.id), 'Position'); ids.add(p.id);
     ok(Object.hasOwn(TYPES, p.type) && typeof p.name === 'string' && typeof p.liquid === 'boolean' && typeof p.category === 'string' && typeof p.note === 'string', 'Position');
+    if (p.bau !== undefined) {
+      const b = p.bau, rate = (x) => x === undefined || (Number.isInteger(x) && x >= 0 && x < 100_000);
+      ok(p.type === 'bausparer' && b && typeof b.tarif === 'string' && typeof b.gruppe === 'string' && (b.summe === undefined || (cents(b.summe) && b.summe > 0)) && rate(b.guthabenzins) && rate(b.darlehenszins), 'Bausparvertrag');
+    }
     ok(Array.isArray(p.values) && p.values.every((v, i) => isDate(v.date) && cents(v.cents) && (!i || p.values[i - 1].date < v.date)), 'Werte');
   }
   for (const p of s.positions) ok(p.linkedTo === null || ids.has(p.linkedTo), 'Verknüpfung');
-  for (const f of s.flows) ok(f && typeof f.id === 'string' && typeof f.name === 'string' && (f.positionId === null || ids.has(f.positionId)) && Object.hasOwn(KINDS, f.kind) && Object.hasOwn(INTERVALS, f.months) && (f.month === undefined || (Number.isInteger(f.month) && f.month >= 1 && f.month <= 12)) && cents(f.cents), 'Zahlung');
+  for (const f of s.flows) ok(f && typeof f.id === 'string' && typeof f.name === 'string' && (f.positionId === null || ids.has(f.positionId)) && Object.hasOwn(KINDS, f.kind) && Object.hasOwn(INTERVALS, f.months) && (f.months === 0 ? EXTRA.includes(f.kind) && isDate(f.date) : f.date === undefined) && (f.month === undefined || (Number.isInteger(f.month) && f.month >= 1 && f.month <= 12)) && cents(f.cents), 'Zahlung');
   ok(s.settings && Object.hasOwn(THEMES, s.settings.theme) && Object.hasOwn(LOCK_MINUTES, s.settings.lock) && typeof s.settings.hide === 'boolean', 'Einstellungen');
   ok(s.lastBackup === null || isDate(s.lastBackup), 'Backup-Datum');
   return s;
@@ -141,7 +157,7 @@ export function toCsv(state) {
     rows.push([q(sideOf(p) === 'debt' ? 'Schuld' : 'Vermögen'), q(p.name), q(labelOf(p)), q('Stand'), q(fmtDate(v.date)), num(v.cents)].join(';'));
   for (const f of state.flows) {
     const p = state.positions.find((x) => x.id === f.positionId);
-    rows.push([q(KINDS[f.kind]), q(p?.name ?? ''), q(p ? labelOf(p) : ''), q(f.name), q(INTERVALS[f.months]), num(f.cents)].join(';'));
+    rows.push([q(KINDS[f.kind]), q(p?.name ?? ''), q(p ? labelOf(p) : ''), q(f.name), q(f.months ? INTERVALS[f.months] : 'einmalig ' + fmtDate(f.date)), num(f.cents)].join(';'));
   }
   return '\ufeff' + rows.join('\r\n') + '\r\n';
 }

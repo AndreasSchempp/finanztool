@@ -32,6 +32,31 @@ export function checkEnvelope(e) {
   if (!ok) throw new Error('Das ist keine gültige Backup-Datei dieser App.');
   return e;
 }
+// ---- Zusätzlicher Zugang per Fingerabdruck: derselbe Datenschlüssel, verpackt mit dem Passkey-Geheimnis ----
+async function bioKey(secret) {
+  const k = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: enc.encode('finanztool-fingerabdruck-v1') }, k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+/** Prüft das Passwort am Datensatz und verpackt danach den Datenschlüssel. */
+export async function wrapKey(password, e, secret) {
+  await open(password, e);
+  const base = await crypto.subtle.importKey('raw', enc.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+  const raw = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: unb64(e.salt), iterations: e.iter }, base, 256));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad(e) }, await bioKey(secret), raw);
+  raw.fill(0);
+  return { iv, ct: new Uint8Array(ct) };
+}
+export async function openWithSecret(wrapped, e, secret) {
+  checkEnvelope(e);
+  let raw;
+  try { raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: wrapped.iv, additionalData: aad(e) }, await bioKey(secret), wrapped.ct)); }
+  catch { throw new Error('Der Fingerabdruck passt nicht mehr zu diesen Daten. Bitte das Passwort verwenden.'); }
+  const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  raw.fill(0);
+  const session = { key, salt: e.salt, iter: e.iter };
+  return { session, data: await unseal(session, e) };
+}
 export async function unseal(session, e) {
   let plain;
   try { plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(e.iv), additionalData: aad(e) }, session.key, unb64(e.ct)); }

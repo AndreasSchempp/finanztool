@@ -18,23 +18,31 @@ try {
   await p.locator('input[type=password]').nth(0).fill(PASS); await p.locator('input[type=password]').nth(1).fill(PASS);
   await p.getByLabel(/Mir ist klar/).check(); await B('Anlegen').click();
   await p.locator('.hero').waitFor(); step('Tresor angelegt'); await shot('2-ueberblick');
-  await p.locator('.chart').click({ position: { x: 150, y: 80 } }); assert.ok(!(await p.locator('.tip').textContent()).includes('209.300'));
+  await p.locator('.chart').click({ position: { x: 150, y: 80 } }); assert.ok(!(await p.locator('.tip').textContent()).includes('214.900'));
   await p.getByRole('button', { name: '1 Jahr' }).click(); assert.ok(await p.locator('tbody tr').count() <= 14);
-  await B('Beträge verbergen').click(); await p.getByText('•••• €').first().waitFor(); assert.ok(!(await p.locator('#app').textContent()).includes('209.300')); await B('Beträge anzeigen').click(); await p.getByText('209.300').first().waitFor();
+  await B('Beträge verbergen').click(); await p.getByText('•••• €').first().waitFor(); assert.ok(!(await p.locator('#app').textContent()).includes('214.900')); await B('Beträge anzeigen').click(); await p.getByText('214.900').first().waitFor();
   if (shots) await p.screenshot({ path: `${shots}/2b-ganz.png`, fullPage: true });
   const raw = await p.evaluate(() => new Promise((r) => { const o = indexedDB.open('finanztool'); o.onsuccess = () => { const g = o.result.transaction('tresor').objectStore('tresor').getAll(); g.onsuccess = () => { o.result.close(); r(JSON.stringify(g.result)); }; }; }));
   assert.ok(raw.includes('PBKDF2') && !/Wohnung|Bausparer|demo-/.test(raw)); step('Speicher enthält nur Chiffrat');
   assert.match(await p.evaluate(() => fetch('/index.html').then(() => 'offen', (e) => 'blockiert ' + e.name)), /blockiert/);
   assert.match(await p.evaluate(() => fetch('https://example.com').then(() => 'offen', () => 'blockiert')), /blockiert/); step('fetch durch CSP blockiert'); errs.length = 0;
   await tab('Mehr'); await B('Beispieldaten entfernen').click(); await B('Entfernen').click(); await tab('Zahlungen'); const D = p.locator('dialog'); const gone = () => D.waitFor({ state: 'detached' });
-  await B('+ Einkommen').click(); await D.getByLabel('Bezeichnung').fill('Lohn'); await D.getByLabel('Betrag').fill('2.000'); await B('Speichern').click(); await gone();
-  await B('+ Zahlung').click(); await D.getByLabel('Bezeichnung').fill('Strom'); await D.getByLabel('Betrag').fill('1.200'); await D.getByLabel('Rhythmus').selectOption('12'); await B('Speichern').click(); await gone();
+  await B('+ Einnahme').click(); await D.getByLabel('Bezeichnung').fill('Lohn'); await D.getByLabel('Betrag').fill('2.000'); await B('Speichern').click(); await gone();
+  await B('+ Ausgabe').click(); await D.getByLabel('Bezeichnung').fill('Strom'); await D.getByLabel('Betrag').fill('1.200'); await D.getByLabel('Rhythmus').selectOption('12'); await B('Speichern').click(); await gone();
   const hero = async () => (await p.locator('.hero').textContent()).replace(/\s/g, ' '); assert.equal(await hero(), '1.900 €');
   await p.getByText('Strom').click(); await D.getByLabel('Betrag').fill('2.400'); await B('Speichern').click(); await gone(); assert.equal(await hero(), '1.800 €');
-  await B('+ Bonus').click(); await D.getByLabel('Bezeichnung').fill('Prämie'); await D.getByLabel('Betrag').fill('3.000'); await D.getByLabel('Kommt meist im').selectOption('4'); await B('Speichern').click(); await gone();
+  await B('+ Einnahme').click(); await D.locator('select').first().selectOption('bonus'); await D.getByLabel('Bezeichnung').fill('Prämie'); await D.getByLabel('Betrag').fill('3.000'); await D.getByLabel('Kommt meist im').selectOption('4'); await B('Speichern').click(); await gone();
   assert.equal(await hero(), '1.800 €'); await p.getByText('meist im April').waitFor(); assert.match(await p.locator('.delta').textContent(), /3\.000/);
   await p.getByText('Prämie').click(); assert.equal(await D.getByLabel('Kommt meist im').inputValue(), '4'); await D.getByLabel('Rhythmus').selectOption('6'); await B('Speichern').click(); await gone(); assert.match(await p.locator('.delta').textContent(), /6\.000/);
-  for (const n of ['Lohn', 'Strom', 'Prämie']) { await p.locator('.item', { hasText: n }).click(); await B('Zahlung löschen').click(); await gone(); } step('Einkommen und Zahlungen anlegen, ändern, löschen');
+  await B('+ Einnahme').click(); await D.locator('select').first().selectOption('zufluss'); await D.getByLabel('Bezeichnung').fill('Oma'); await D.getByLabel('Betrag').fill('100'); await B('Speichern').click(); await gone();
+  await p.getByText('einmalig am').waitFor(); assert.equal(await hero(), '1.800 €'); assert.match(await p.locator('.delta').textContent(), /6\.100/);
+  for (const n of ['Lohn', 'Strom', 'Prämie', 'Oma']) { await p.locator('.item', { hasText: n }).click(); await B('Zahlung löschen').click(); await gone(); } step('Einkommen und Zahlungen anlegen, ändern, löschen');
+  await tab('Positionen');
+  for (const [n, g] of [['BSV A', 'Langzeit'], ['BSV B', 'Schnell'], ['BSV C', 'Standard']]) { await B('Position hinzufügen').click(); await D.locator('select').first().selectOption('bausparer'); await D.getByLabel('Name', { exact: true }).fill(n); await D.getByLabel(/Aktueller Wert/).fill('5.000'); await D.getByLabel(/Tarifgruppe/).fill(g); await D.getByLabel(/Bausparsumme/).fill('20.000'); await D.getByLabel(/Darlehenszins/).fill(n === 'BSV A' ? 'x' : '1,95'); await B('Speichern').click(); if (n === 'BSV A') { await p.getByText('Darlehenszins: Bitte').waitFor(); await D.getByLabel(/Darlehenszins/).fill('2,1'); await B('Speichern').click(); } await gone(); }
+  await p.getByText('BSV A').click(); await p.getByText('25 % der Bausparsumme').waitFor(); await p.getByText('2,1 %').waitFor();
+  await B('Bearbeiten').click(); assert.equal(await D.getByLabel(/Tarifgruppe/).inputValue(), 'Langzeit'); await D.getByLabel(/Tarifgruppe/).fill('Kompakt'); await B('Speichern').click(); await gone(); await p.getByText('Kompakt').waitFor(); await shot('5-bau');
+  for (const n of ['BSV A', 'BSV B', 'BSV C']) { await tab('Positionen'); await p.locator('.item', { hasText: n }).click(); await B('Bearbeiten').click(); await B('Position löschen').click(); await B('Löschen').click(); await gone().catch(() => {}); await p.locator('dialog').first().waitFor({ state: 'detached' }); }
+  step('Drei Bausparer mit Tarifgruppe');
   await tab('Überblick'); await p.getByText('Womit möchtest du').waitFor(); await shot('4-leer'); await tab('Positionen');
   const add = async (type, name, val) => { await B('Position hinzufügen').click(); const d = p.locator('dialog'); await d.locator('select').first().selectOption(type); await d.getByLabel('Name').fill(name); await d.getByLabel(/Aktueller Wert/).fill(val); await B('Speichern').click(); await d.waitFor({ state: 'detached' }); };
   await add('sonstiges', 'Gold', '1'); await tab('Überblick'); await B('Werte aktualisieren').click(); await p.locator('dialog').getByLabel('Gold in €').fill('x'); await B('Speichern').click(); await p.getByText('Gold: Bitte').waitFor(); await p.locator('dialog').getByLabel('Gold in €').fill('0'); await B('Speichern').click(); await p.getByText('1 Wert aktualisiert').waitFor(); await tab('Positionen');

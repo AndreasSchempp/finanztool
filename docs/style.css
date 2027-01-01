@@ -68,3 +68,6 @@ button.light { display: flex; justify-content: center; align-items: center; gap:
 .note { background: var(--page); border-radius: 10px; padding: 10px 12px; font-size: 14px; overflow-wrap: anywhere; }
 .item > .icon { width: 16px; height: 16px; color: var(--ink2); margin-left: -4px; } .row2.gap { margin-bottom: 14px; }
 .gap > button { padding: 10px 6px; font-size: 15px; white-space: nowrap; }
+.or { text-align: center; margin: 14px 0; }
+fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 0; margin: 0 0 14px; min-width: 0; } legend { font-size: 14px; font-weight: 600; padding: 0 6px; }
+.bau { margin: 4px 0 16px; } .bau .between { font-size: 15px; } .meter { height: 8px; border-radius: 4px; background: var(--tint); margin-bottom: 6px; overflow: hidden; }
