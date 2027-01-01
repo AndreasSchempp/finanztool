@@ -2,7 +2,7 @@
 <html lang="de" data-vorschau>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Nvqj5/1ivVXZV7paCzwFReifpSSYec/NlHSzejN5TCc='; style-src 'sha256-ShiCSXRiJ7Q8s4qHwYagHY3pZ9yuakOg0p157unIulo='; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UcNX0LN7KpWyb3K46bP2znECl7SeGXFL0MqqZPN1OHc='; style-src 'sha256-M2jMBhJUkDAncrmVypaEJfAI8lMSZTVdhOjlolFPsUk='; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
@@ -88,6 +88,9 @@ fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14p
 .pwbox input { display: block; width: 100%; font: inherit; font-size: 16px; min-height: 48px; padding: 9px 52px 9px 12px; border: 1px solid var(--axis); border-radius: 10px; background: var(--page); color: var(--ink); }
 .eye { position: absolute; right: 0; top: 0; display: grid; place-items: center; width: 48px; height: 48px; min-height: 0; padding: 0; border: 0; background: none; color: var(--ink2); } .eye:focus-visible { outline-offset: -4px; }
 .gap2 { margin-bottom: 14px; } .chips.wrap { flex-wrap: wrap; margin-bottom: 8px; } .hold { padding: 10px 0; } .hold small { display: block; color: var(--ink2); font-size: 13px; margin-top: 5px; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; } .gaptop { margin-top: 14px; } .big { font-size: 24px; font-weight: 650; margin-bottom: 6px; }
+.row { margin-bottom: 8px; font-size: 15px; } .row.strong { font-size: 17px; font-weight: 650; }
+button.card.tap { display: block; width: 100%; text-align: left; font-weight: 400; } .saver { margin-bottom: 12px; } .saver .between { margin-bottom: 2px; } .saver small { color: var(--ink2); font-size: 13px; }
 </style>
 </head>
 <body>
@@ -135,6 +138,15 @@ function yearBefore(s) {
   const [y, m, d] = s.split('-').map(Number);
   return m === 2 && d === 29 ? `${y - 1}-02-28` : `${y - 1}-${pad(m)}-${pad(d)}`;
 }
+const positive = (n) => typeof n === 'number' && n > 0;
+const monthEnd = (s) => iso(new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)), 0));
+/** Nächster Monatsletzter nach dem Datum. Zu diesem Termin rechnet das Modell Raten und Zinsen. */
+const nextMonthEnd = (s) => (monthEnd(s) > s ? monthEnd(s) : iso(new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) + 1, 0)));
+function addMonths(s, n) {
+  const [y, m, d] = s.split('-').map(Number), last = new Date(y, m + n, 0);
+  return iso(new Date(last.getFullYear(), last.getMonth(), Math.min(d, last.getDate())));
+}
+const monthEndsBetween = (a, b) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7)) + (monthEnd(b) === b) - (monthEnd(a) === a);
 const fmtDate = (s) => s.split('-').reverse().join('.');
 
 // ---- Beträge ----
@@ -195,11 +207,28 @@ function allHoldings(state, date) {
 }
 
 // ---- Auswertung ----
-/** Letzter bekannter Wert am Stichtag, sonst null. values ist nach Datum sortiert. */
+const loanMonth = (cents, rate) => Math.round((cents * rate) / 1_200_000); // Zinsen eines Monats
+/** Wird der Stand zwischen den Eingaben automatisch weitergerechnet? */
+const isProjected = (p) => (p.type === 'kredit' ? !!p.loan && positive(p.loan.payment) : p.type === 'bausparer' && !!p.bau && positive(p.bau.saving));
+/** Wert am Stichtag, sonst null. Kredit und Bausparer werden ab der letzten Eingabe monatlich fortgeschrieben. */
 function valueAt(p, date) {
-  let v = null;
-  for (const x of p.values) { if (x.date > date) break; v = x.cents; }
+  let last = null;
+  for (const x of p.values) { if (x.date > date) break; last = x; }
+  if (!last) return null;
+  if (!isProjected(p)) return last.cents;
+  let v = last.cents, n = Math.min(1200, monthEndsBetween(last.date, date));
+  if (p.loan) { if (p.loan.payment > loanMonth(v, p.loan.rate)) while (n-- > 0 && v > 0) v = Math.max(0, v + loanMonth(v, p.loan.rate) - p.loan.payment); }
+  else while (n-- > 0) v += loanMonth(v, p.bau.guthabenzins ?? 0) + (p.bau.summe && v >= p.bau.summe ? 0 : p.bau.saving);
   return v;
+}
+/** Raten stehen nur unter „Zahlungen“. Hier werden sie in Kredit und Bausparer gespiegelt, damit es eine einzige Quelle gibt. */
+function syncPlans(state) {
+  const sum = (p, kind) => flowSum(state.flows.filter((f) => f.positionId === p.id && f.kind === kind));
+  for (const p of state.positions) {
+    if (p.loan) p.loan.payment = sum(p, 'rate');
+    if (p.bau) p.bau.saving = sum(p, 'sparen');
+  }
+  return state;
 }
 function totals(state, date) {
   const t = { assets: 0, debts: 0, liquid: 0 };
@@ -274,9 +303,15 @@ function validate(s) {
         ok(Array.isArray(x.values) && x.values.length > 0 && x.values.every((v, i) => isDate(v.date) && cents(v.cents) && (!i || x.values[i - 1].date < v.date)), 'Einzelwert');
       }
     }
+    if (p.loan !== undefined) {
+      const l = p.loan;
+      ok(p.type === 'kredit' && l && Number.isInteger(l.rate) && l.rate >= 0 && l.rate < 100_000 && cents(l.payment) && isDate(l.fixedUntil), 'Kreditdaten');
+      ok((l.disbursed === undefined || isDate(l.disbursed)) && ['extra', 'extraMax'].every((k) => l[k] === undefined || cents(l[k])), 'Kreditdaten');
+    }
     if (p.bau !== undefined) {
       const b = p.bau, rate = (x) => x === undefined || (Number.isInteger(x) && x >= 0 && x < 100_000);
-      ok(p.type === 'bausparer' && b && typeof b.tarif === 'string' && typeof b.gruppe === 'string' && (b.summe === undefined || (cents(b.summe) && b.summe > 0)) && rate(b.guthabenzins) && rate(b.darlehenszins), 'Bausparvertrag');
+      ok(p.type === 'bausparer' && b && typeof b.tarif === 'string' && typeof b.gruppe === 'string' && (b.summe === undefined || (cents(b.summe) && b.summe > 0)) && rate(b.guthabenzins) && rate(b.darlehenszins) && rate(b.minPct), 'Bausparvertrag');
+      ok(['bz', 'bzPrev', 'bzGoal', 'loanPayment', 'saving'].every((k) => b[k] === undefined || cents(b[k])) && ['bzDate', 'zuteilung'].every((k) => b[k] === undefined || isDate(b[k])), 'Bausparvertrag');
     }
     ok(Array.isArray(p.values) && p.values.every((v, i) => isDate(v.date) && cents(v.cents) && (!i || p.values[i - 1].date < v.date)), 'Werte');
   }
@@ -303,7 +338,83 @@ function toCsv(state) {
   return '\ufeff' + rows.join('\r\n') + '\r\n';
 }
 
-return { SCHEMA, TYPES, KINDS, MONTHS, EXTRA, INTERVALS, labelOf, THEMES, LOCK_MINUTES, sideOf, newId, emptyState, iso, today, isDate, yearBefore, fmtDate, parseAmount, eur, eur2, amountInput, parsePercent, fmtPercent, parseShares, fmtShares, HOLDING_KINDS, deriveDepot, allHoldings, valueAt, totals, yearChange, series, linkedDebts, monthly, flowRest, yearly, flowSum, setValue, removePosition, validate, toCsv };
+return { SCHEMA, TYPES, KINDS, MONTHS, EXTRA, INTERVALS, labelOf, THEMES, LOCK_MINUTES, sideOf, newId, emptyState, iso, today, isDate, yearBefore, positive, monthEnd, nextMonthEnd, addMonths, fmtDate, parseAmount, eur, eur2, amountInput, parsePercent, fmtPercent, parseShares, fmtShares, HOLDING_KINDS, deriveDepot, allHoldings, loanMonth, isProjected, valueAt, syncPlans, totals, yearChange, series, linkedDebts, monthly, flowRest, yearly, flowSum, setValue, removePosition, validate, toCsv };
+})();
+const m_plan = (() => {
+// Stufe 2: Kredit, Zinsbindung und Bausparer. Reine Modellrechnung ohne DOM, Beträge in Cent, Zinsen in Tausendstel Prozent.
+const { addMonths, loanMonth, monthEnd, nextMonthEnd, positive, valueAt } = m_model;
+
+/** Kredit ab heute weiterrechnen: bis zum Ende der Zinsbindung und (bei gleichem Zins) bis zur Schuldenfreiheit. */
+function loanOutlook(p, today, extra = 0) {
+  const { rate, payment, fixedUntil } = p.loan;
+  const start = valueAt(p, today);
+  if (start === null) return { error: 'Trage zuerst eine Restschuld ein.' };
+  if (start > 0 && payment <= loanMonth(start, rate)) return { error: payment ? 'Die Rate deckt nicht einmal die Zinsen. Bitte Rate und Zins prüfen.' : 'Es fehlt noch die Monatsrate.' };
+  let bal = start, d = today, atEnd = fixedUntil <= today ? start : null, interest = 0, paidExtra = 0;
+  const points = [{ date: today, net: start }], years = new Map();
+  for (let n = 0; n < 1200 && (bal > 0 || atEnd === null); n++) {
+    d = nextMonthEnd(d);
+    if (atEnd === null && d > fixedUntil) { atEnd = bal; if (!bal) break; }
+    const z = loanMonth(bal, rate), before = bal;
+    bal = Math.max(0, bal + z - payment);
+    let s = 0;
+    if (extra && d.slice(5, 7) === '12') { s = Math.min(extra, bal); bal -= s; }
+    if (d <= fixedUntil) {
+      interest += z; paidExtra += s;
+      points.push({ date: d, net: bal });
+      const y = d.slice(0, 4), e = years.get(y) ?? { year: y, interest: 0, repaid: 0, rest: 0 };
+      e.interest += z; e.repaid += before - bal; e.rest = bal; years.set(y, e);
+    }
+    if (!bal) { atEnd ??= 0; break; }
+  }
+  return { start, atEnd, interest, paidExtra, points, years: [...years.values()], free: bal ? null : d };
+}
+/** Gleichbleibende Monatsrate, mit der ein Betrag nach n Monaten getilgt ist. */
+function annuity(cents, rate, n) {
+  const i = rate / 1_200_000;
+  return Math.ceil(i ? (cents * i) / (1 - (1 + i) ** -n) : cents / n);
+}
+/** Gesetzliches Kündigungsrecht (§ 489 BGB): zehn Jahre nach Vollauszahlung mit sechs Monaten Frist. */
+const earliestExit = (loan) => (loan.disbursed ? addMonths(loan.disbursed, 126) : null);
+
+/** Voraussichtliche Zuteilung. Angabe der Bausparkasse geht vor, sonst Schätzung aus Mindestguthaben und Bewertungszahl. */
+function allotment(p, today) {
+  const b = p.bau ?? {};
+  if (b.zuteilung) return { date: b.zuteilung > today ? b.zuteilung : today, source: 'kasse', missing: [] };
+  const missing = [], dates = [];
+  if (positive(b.minPct) && positive(b.summe)) {
+    const goal = Math.ceil((b.summe * b.minPct) / 100_000);
+    let d = today, n = 0;
+    while (n < 720 && (valueAt(p, d) ?? 0) < goal) { d = nextMonthEnd(d); n++; }
+    if (n >= 720) return { date: null, source: 'schätzung', missing, reason: 'Mit der jetzigen Sparrate wird das Mindestguthaben nicht erreicht.' };
+    dates.push(d);
+  } else missing.push('Mindestguthaben');
+  if (positive(b.bzGoal) && b.bz !== undefined && b.bzDate) {
+    if (b.bz >= b.bzGoal) dates.push(today);
+    else if (b.bzPrev !== undefined && b.bz > b.bzPrev) {
+      const d = addMonths(b.bzDate, Math.ceil(((b.bzGoal - b.bz) / (b.bz - b.bzPrev)) * 12));
+      dates.push(d > today ? d : today);
+    } else missing.push('Bewertungszahl vom Vorjahr');
+  } else missing.push('Bewertungszahl');
+  return { date: dates.length ? dates.sort().at(-1) : null, source: 'schätzung', missing };
+}
+/** Was ein Bausparer an einem Stichtag zur Ablösung beitragen kann. */
+function contribution(p, date, today) {
+  const a = allotment(p, today), saved = valueAt(p, date) ?? 0;
+  const ready = !!a.date && a.date <= date && !a.missing.length;
+  const loan = ready && p.bau?.summe ? Math.max(0, p.bau.summe - saved) : 0;
+  return { allot: a, saved, ready, loan, total: saved + loan, payment: loan ? p.bau.loanPayment : 0 };
+}
+/** Verteilt die Beiträge auf die Restschuld: erst alle Guthaben, dann Bauspardarlehen nach Bedarf. */
+function coverage(rest, list) {
+  const saved = list.reduce((s, c) => s + c.saved, 0), loans = list.reduce((s, c) => s + c.loan, 0);
+  const usedSaved = Math.min(rest, saved), usedLoan = Math.min(rest - usedSaved, loans);
+  const payments = usedLoan ? list.filter((c) => c.loan) : [];
+  return { saved, loans, usedSaved, usedLoan, open: rest - usedSaved - usedLoan, payment: payments.every((c) => positive(c.payment)) ? payments.reduce((s, c) => s + c.payment, 0) : null };
+}
+{ monthEnd };
+
+return { loanOutlook, annuity, earliestExit, allotment, contribution, coverage };
 })();
 const m_crypto = (() => {
 // Verschlüsselung mit den eingebauten Browser-Funktionen (Web Crypto), keine Fremdbibliothek.
@@ -487,7 +598,7 @@ return { available, secret, register, forget };
 })();
 const m_demo = (() => {
 // Frei erfundene Beispieldaten, relativ zum heutigen Datum.
-const { deriveDepot, emptyState, iso } = m_model;
+const { addMonths, deriveDepot, emptyState, iso, syncPlans } = m_model;
 
 function demoState(now = new Date()) {
   const s = emptyState();
@@ -507,11 +618,12 @@ function demoState(now = new Date()) {
   depot('demo-etf', 'Depot A', [['Welt-ETF', 'etf', 'XX0000000017', 300, 22500, (i) => etf[i] * 0.7], ['Schwellenländer-ETF', 'etf', 'XX0000000025', 180, 6100, (i) => etf[i] * 0.15], ['Beispiel AG', 'aktie', 'XX0000000033', 45, 7000, (i) => etf[i] * 0.15]]);
   depot('demo-depot2', 'Depot B', [['Welt-ETF', 'etf', 'XX0000000017', 98.5, 8200, (i) => 4000 + i * 500], ['Muster SE', 'aktie', 'XX0000000041', 20, 1300, (i) => 1000 + i * 50]]);
   pos('demo-bausparer', 'bausparer', 'Bausparer', false, (i) => 9000 + i * 750);
-  s.positions.at(-1).bau = { tarif: 'Mustertarif', gruppe: 'Standard', summe: 50_000_00, guthabenzins: 100, darlehenszins: 1950 };
+  s.positions.at(-1).bau = { tarif: 'Mustertarif', gruppe: 'Standard', summe: 50_000_00, guthabenzins: 100, darlehenszins: 1950, minPct: 40_000, zuteilung: addMonths(dates.at(-1), 30), loanPayment: 300_00 };
   pos('demo-bausparer2', 'bausparer', 'Bausparer 2', false, (i) => 2000 + i * 300);
-  s.positions.at(-1).bau = { tarif: 'Mustertarif', gruppe: 'Schnell', summe: 20_000_00, guthabenzins: 50, darlehenszins: 2350 };
+  s.positions.at(-1).bau = { tarif: 'Mustertarif', gruppe: 'Schnell', summe: 20_000_00, guthabenzins: 50, darlehenszins: 2350, minPct: 40_000, bz: 4_200_000, bzPrev: 3_000_000, bzGoal: 8_000_000, bzDate: dates.at(-1), loanPayment: 160_00 };
   pos('demo-stellplatz', 'stellplatz', 'Stellplatz Bodensee', false, (i) => (i % 4 ? null : 14000 - i * 250));
   pos('demo-kredit', 'kredit', 'Wohnungskredit', false, (i) => 238000 - i * 1650, 'demo-wohnung');
+  s.positions.at(-1).loan = { rate: 2750, payment: 0, fixedUntil: addMonths(dates.at(-1), 66), disbursed: addMonths(dates.at(-1), -54), extra: 2000_00, extraMax: 12000_00 };
   const flow = (id, positionId, name, kind, eur, months) => s.flows.push({ id, positionId, name, kind, cents: eur * 100, months });
   flow('d0', null, 'Gehalt', 'einkommen', 3400, 1);
   flow('d9', null, 'Jahresbonus', 'bonus', 2500, 12);
@@ -526,7 +638,8 @@ function demoState(now = new Date()) {
   flow('d5', 'demo-kredit', 'Kreditrate', 'rate', 1050, 1);
   flow('d6', 'demo-etf', 'Sparplan', 'sparen', 400, 1);
   flow('d7', 'demo-bausparer', 'Sparrate', 'sparen', 250, 1);
-  return s;
+  flow('d11', 'demo-bausparer2', 'Sparrate', 'sparen', 100, 1);
+  return syncPlans(s);
 }
 
 return { demoState };
@@ -549,7 +662,7 @@ function ticks(lo, hi) {
 const short = (c, max) => (max >= 10_000_00 ? (c / 100_000).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' Tsd.' : (c / 100).toLocaleString('de-DE'));
 
 /** Linie mit Fadenkreuz (Finger, Maus, Pfeiltasten). Der gewählte Wert steht über dem Diagramm. */
-function lineChart(points, width, { name, eur, hide }) {
+function lineChart(points, width, { name, eur, hide, first = false }) {
   const H = 200, L = hide ? 8 : 62, R = 14, T = 12, B = 26, W = Math.max(280, width);
   const vals = points.map((p) => p.net), ys = ticks(Math.min(...vals), Math.max(...vals));
   const t = points.map((p) => Date.parse(p.date));
@@ -574,7 +687,8 @@ function lineChart(points, width, { name, eur, hide }) {
   const tip = document.createElement('div'); tip.className = 'tip';
   tip.setAttribute('aria-live', 'polite');
   wrap.append(tip, svg);
-  let cur = last;
+  const rest = first ? 0 : last; // Ruheposition: heute (bei Prognosen der Anfang)
+  let cur = rest;
   const show = (i, active) => {
     cur = i;
     dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(points[i].net));
@@ -592,13 +706,13 @@ function lineChart(points, width, { name, eur, hide }) {
   };
   svg.addEventListener('pointerdown', at);
   svg.addEventListener('pointermove', at);
-  svg.addEventListener('pointerleave', () => show(last, false));
-  svg.addEventListener('blur', () => show(last, false));
+  svg.addEventListener('pointerleave', () => show(rest, false));
+  svg.addEventListener('blur', () => show(rest, false));
   svg.addEventListener('keydown', (e) => {
     const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
     if (d) { e.preventDefault(); show(Math.min(last, Math.max(0, cur + d)), true); }
   });
-  show(last, false);
+  show(rest, false);
   return wrap;
 }
 
@@ -608,6 +722,7 @@ const m_ui = (() => {
 const M = m_model;
 const C = m_crypto;
 const S = m_store;
+const P = m_plan;
 const Bio = m_bio;
 const { demoState } = m_demo;
 const { lineChart } = m_chart;
@@ -654,6 +769,7 @@ const check = (label, input) => h('label', { className: 'check' }, input, h('spa
 const select = (opts, value) => { const s = h('select', null, Object.entries(opts).map(([v, t]) => h('option', { value: v }, t))); s.value = value; return s; };
 const pw = (auto) => h('input', { type: 'password', autocomplete: auto, required: true, spellcheck: false, autocapitalize: 'none' });
 const amount = (cents) => h('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', required: true, placeholder: 'z. B. 1.250,50', value: cents === undefined ? '' : M.amountInput(cents) });
+const freeDate = (v) => h('input', { type: 'date', value: v ?? '' }); // darf in der Zukunft liegen
 const dateInput = (v = M.today()) => h('input', { type: 'date', max: M.today(), required: true, value: v });
 
 function readAmount(input) {
@@ -748,6 +864,7 @@ function mutate(fn, isBackup = false) {
     const next = structuredClone(state);
     fn(next);
     if (!isBackup) next.changed = true;
+    M.syncPlans(next);
     M.validate(next);
     let env = null;
     if (!demo) {
@@ -916,9 +1033,11 @@ function render() {
     demo && h('div', { className: 'notice' }, 'Demo: erfundene Zahlen, nichts wird gespeichert.', btn('Demo beenden', lock)),
     !demo && state.sample && tab !== 'mehr' && h('div', { className: 'notice' }, 'Beispieldaten: Alle Zahlen sind erfunden.', btn('Entfernen', () => (location.hash = '#/mehr'))),
     waitingSw && h('div', { className: 'notice' }, 'Eine neue App-Version ist bereit.', btn('Jetzt aktualisieren', () => { updating = true; waitingSw.postMessage('aktualisieren'); })),
-    ...[view].flat().filter(Boolean),
+    ...[view].flat(Infinity).filter(Boolean),
     h('nav', { 'aria-label': 'Hauptmenü' }, h('div', null, Object.entries(TABS).map(([k, t]) => { const a = h('a', { href: '#/' + k }, icon(TAB_ICONS[k]), t); if (k === (tab in TABS ? tab : '')) a.setAttribute('aria-current', 'page'); return a; }))));
-  // Diagramm braucht die echte Breite und entsteht daher erst jetzt.
+  // Diagramme brauchen die echte Breite und entstehen daher erst jetzt.
+  const fore = document.getElementById('prognose');
+  if (fore) fore.replaceWith(lineChart(forecast, fore.clientWidth, { name: 'Restschuld bis zum Ende der Zinsbindung', eur, hide: state.settings.hide, first: true }));
   const slot = document.getElementById('verlauf');
   if (!slot) return;
   const p = state.positions.find((x) => x.id === id);
@@ -955,6 +1074,7 @@ function overview() {
       h('div', { className: 'delta' }, ch === null ? 'Vermögen minus Schulden' : `${ch >= 0 ? '▲ +' : '▼ −'}${eur(Math.abs(ch))} in 12 Monaten`),
       h('div', { className: 'figs' }, fig('Frei verfügbar', t.liquid), fig('Gebunden', t.assets - t.liquid), fig('Schulden', t.debts)),
       h('button', { type: 'button', className: 'light', onclick: () => quickUpdate() }, icon('stift'), 'Werte aktualisieren')),
+    ...state.positions.filter((p) => p.loan && p.loan.fixedUntil > d).map((p) => fixedSummary(p, d)),
     h('div', { className: 'card' }, h('h2', null, 'Entwicklung'),
       pts.length < 2 ? h('p', { className: 'muted' }, 'Der Verlauf erscheint, sobald Werte von mindestens zwei Zeitpunkten vorliegen.') : [
         h('div', { className: 'chips', role: 'group', 'aria-label': 'Zeitraum' }, ['1', '3', '0'].map((k) => h('button', { type: 'button', 'aria-pressed': String(range === k), onclick: () => { range = k; render(); } }, RANGES[k]))),
@@ -966,7 +1086,7 @@ function overview() {
 }
 function positionen() {
   const d = M.today(), t = M.totals(state, d);
-  const group = (title, side, sum) => { const ps = state.positions.filter((p) => M.sideOf(p) === side); return ps.length > 0 && h('div', { className: 'card' }, h('h2', null, title), h('ul', { className: 'list' }, ps.map((p) => h('li', null, h('button', { type: 'button', className: 'item', onclick: () => (location.hash = '#/positionen/' + p.id) }, badge(p), h('span', { className: 'grow' }, p.name, h('small', null, `${M.labelOf(p)}${p.bau?.tarif || p.bau?.gruppe ? ' · ' + [p.bau.tarif, p.bau.gruppe].filter(Boolean).join(' ') : ''}${latest(p) ? ' · Stand ' + M.fmtDate(latest(p).date) : ' · noch kein Wert'}`)), h('span', { className: 'num' }, eur(M.valueAt(p, d) ?? 0)))))), h('div', { className: 'sum' }, h('span', null, 'Summe'), h('span', { className: 'num' }, eur(sum)))); };
+  const group = (title, side, sum) => { const ps = state.positions.filter((p) => M.sideOf(p) === side); return ps.length > 0 && h('div', { className: 'card' }, h('h2', null, title), h('ul', { className: 'list' }, ps.map((p) => h('li', null, h('button', { type: 'button', className: 'item', onclick: () => (location.hash = '#/positionen/' + p.id) }, badge(p), h('span', { className: 'grow' }, p.name, h('small', null, `${M.labelOf(p)}${p.bau?.tarif || p.bau?.gruppe ? ' · ' + [p.bau.tarif, p.bau.gruppe].filter(Boolean).join(' ') : ''}${latest(p) ? (M.isProjected(p) ? ' · berechnet' : ' · Stand ' + M.fmtDate(latest(p).date)) : ' · noch kein Wert'}`)), h('span', { className: 'num' }, eur(M.valueAt(p, d) ?? 0)))))), h('div', { className: 'sum' }, h('span', null, 'Summe'), h('span', { className: 'num' }, eur(sum)))); };
   return [head('Positionen'), state.positions.some((p) => p.holdings) && h('div', { className: 'stack gap2' }, btn('Alle ETFs und Aktien ansehen', () => (location.hash = '#/positionen/einzelwerte'))), group('Vermögen', 'asset', t.assets), group('Schulden', 'debt', t.debts), h('div', { className: 'stack' }, btn('Position hinzufügen', () => editPosition(), 'primary'))];
 }
 function detail(id) {
@@ -979,13 +1099,85 @@ function detail(id) {
       h('p', { className: 'muted' }, M.labelOf(p)),
       debt > 0 && h('p', null, `Dein Anteil: ${eur(v - debt)} (Wert minus ${eur(debt)} Restschuld)`), target && h('p', { className: 'muted' }, `Gehört zu: ${target.name}`),
       M.sideOf(p) === 'asset' && h('p', { className: 'muted' }, p.liquid ? 'Zählt als frei verfügbar.' : 'Zählt als gebundenes Vermögen.'),
+      M.isProjected(p) && latest(p) && h('p', { className: 'muted' }, `Automatisch berechnet ab deiner Eingabe vom ${M.fmtDate(latest(p).date)}.`),
       p.bau && bauInfo(p.bau, v),
       p.note && h('p', { className: 'note' }, p.note),
       h('div', { className: 'row2' }, btn(p.holdings ? 'Werte aktualisieren' : 'Neuer Wert', () => (p.holdings ? quickUpdate(p.id) : editValue(p)), 'primary'), btn('Bearbeiten', () => editPosition(p)))),
     p.type === 'etf' && holdingsCard(p, v, d),
+    p.type === 'kredit' && loanCards(p, d),
+    p.type === 'bausparer' && allotCard(p, d),
     p.values.filter((x) => x.date <= d).length > 1 && h('div', { className: 'card' }, h('h2', null, 'Entwicklung'), h('div', { id: 'verlauf' })),
-    h('div', { className: 'card' }, h('h2', null, 'Werte'), p.values.length ? h('ul', { className: 'list' }, p.values.toReversed().map((x) => h('li', null, h('button', { type: 'button', className: 'item', 'aria-label': `${M.fmtDate(x.date)}, ${eur2(x.cents)}, bearbeiten`, onclick: () => (derived(p, x.date) ? toast('Das ist die Summe der Einzelwerte. Ändere sie dort.') : editValue(p, x)) }, h('span', null, M.fmtDate(x.date)), h('span', { className: 'num' }, eur2(x.cents)))))) : h('p', { className: 'muted' }, 'Noch keine Werte erfasst.')),
+    h('div', { className: 'card' }, h('h2', null, 'Werte'), p.values.length ? valueList(p) : h('p', { className: 'muted' }, 'Noch keine Werte erfasst.')),
     h('div', { className: 'card' }, h('h2', null, 'Regelmäßige Zahlungen'), flowList(flows), btn('Zahlung hinzufügen', () => editFlow(null, id)))];
+}
+// ---------- Kredit und Bausparer ----------
+let forecast = [], years = 15;
+const leftOut = new Set(); // Bausparer, die in der Was-wäre-wenn-Rechnung abgewählt sind
+const line = (k, v, strong) => h('div', { className: 'between row' + (strong ? ' strong' : '') }, h('span', null, k), h('span', { className: 'num' }, v));
+const monthName = (d) => `${M.MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
+function duration(from, to) {
+  let n = (to.slice(0, 4) - from.slice(0, 4)) * 12 + (to.slice(5, 7) - from.slice(5, 7)) - (to.slice(8) < from.slice(8) ? 1 : 0);
+  n = Math.max(0, n);
+  const y = Math.floor(n / 12), m = n % 12;
+  return [y && `${y} ${y === 1 ? 'Jahr' : 'Jahren'}`, (m || !y) && `${m} ${m === 1 ? 'Monat' : 'Monaten'}`].filter(Boolean).join(' und ');
+}
+const savers = () => state.positions.filter((p) => p.type === 'bausparer');
+const chosen = (d, today) => savers().filter((p) => !leftOut.has(p.id)).map((p) => P.contribution(p, d, today));
+function fixedSummary(p, d) {
+  const o = P.loanOutlook(p, d, p.loan.extra);
+  if (o.error) return null;
+  const c = P.coverage(o.atEnd, chosen(p.loan.fixedUntil, d));
+  return h('button', { type: 'button', className: 'card tap', onclick: () => (location.hash = '#/positionen/' + p.id) }, h('h2', null, `Zinsbindung: ${p.name}`), h('p', { className: 'muted' }, `Endet in ${duration(d, p.loan.fixedUntil)}, am ${M.fmtDate(p.loan.fixedUntil)}`),
+    line('Restschuld dann', eur(o.atEnd)), savers().length > 0 && line('Durch Bausparer gedeckt', eur(c.usedSaved + c.usedLoan)), line('Noch zu finanzieren', eur(c.open), true));
+}
+function loanCards(p, d) {
+  if (!p.loan) return h('div', { className: 'card' }, h('h2', null, 'Kredit berechnen'), h('p', { className: 'muted' }, 'Mit Zins, Rate und Zinsbindung berechnet die App deine Restschuld automatisch und zeigt, was am Ende der Zinsbindung offen ist.'), btn('Kreditdaten eintragen', () => editLoan(p), 'primary'));
+  const l = p.loan, o = P.loanOutlook(p, d, l.extra), edit = btn('Kreditdaten ändern', () => editLoan(p));
+  if (o.error) return h('div', { className: 'card' }, h('h2', null, 'Kredit berechnen'), h('p', { className: 'error' }, o.error), edit);
+  const exit = P.earliestExit(l), over = l.fixedUntil <= d, plain = l.extra ? P.loanOutlook(p, d, 0) : null;
+  forecast = o.points;
+  const first = h('div', { className: 'card' }, h('h2', null, over ? 'Zinsbindung abgelaufen' : 'Ende der Zinsbindung'),
+    over ? h('p', { className: 'notice' }, 'Trage den neuen Zins und das neue Ende der Zinsbindung ein.') : [h('p', { className: 'muted' }, `Am ${M.fmtDate(l.fixedUntil)}, in ${duration(d, l.fixedUntil)}`),
+      line('Restschuld dann', eur(o.atEnd), true), line('Zinsen bis dahin', eur(o.interest)),
+      plain && [line('Geplante Sondertilgungen bis dahin', eur(o.paidExtra)), line('Ersparte Zinsen dadurch', eur(plain.interest - o.interest))],
+      o.points.length > 2 && h('div', { id: 'prognose' }),
+      h('details', null, h('summary', null, 'Tilgungsplan nach Jahren'), h('table', null, h('thead', null, h('tr', null, ['Jahr', 'Zinsen', 'Tilgung', 'Restschuld'].map((x) => h('th', { scope: 'col' }, x)))), h('tbody', null, o.years.map((y) => h('tr', null, h('td', null, y.year), [y.interest, y.repaid, y.rest].map((c) => h('td', null, eur(c)))))))) ],
+    h('hr'), line('Sollzins', M.fmtPercent(l.rate) + ' %'), line('Monatsrate', eur2(l.payment)),
+    l.extra > 0 && line('Geplante Sondertilgung', eur(l.extra) + ' im Jahr'),
+    l.extra > 0 && l.extraMax !== undefined && l.extra > l.extraMax && h('p', { className: 'error' }, `Dein Vertrag erlaubt laut Eingabe nur ${eur(l.extraMax)} im Jahr.`),
+    o.free && line('Schuldenfrei bei gleichem Zins', monthName(o.free)),
+    exit && exit < l.fixedUntil && h('p', { className: 'muted' }, `Früher raus: Zehn Jahre nach der Vollauszahlung kannst du mit sechs Monaten Frist ohne Vorfälligkeitsentschädigung kündigen (§ 489 BGB), rechnerisch zum ${M.fmtDate(exit > d ? exit : d)}.`),
+    h('div', { className: 'row2 gaptop' }, btn('Sondertilgung erfassen', () => addExtra(p)), edit));
+  return over ? first : [first, followUp(p, o, d)];
+}
+function followUp(p, o, d) {
+  const end = p.loan.fixedUntil, all = savers(), c = P.coverage(o.atEnd, chosen(end, d)), n = years * 12;
+  const term = select({ 10: '10 Jahren', 15: '15 Jahren', 20: '20 Jahren', 25: '25 Jahren' }, String(years));
+  term.addEventListener('change', () => { years = Number(term.value); render(); });
+  return [h('div', { className: 'card' }, h('h2', null, 'Bausparer zur Ablösung'),
+    all.length ? [h('p', { className: 'muted' }, 'Wähle aus, welche du einplanen möchtest.'), all.map((b) => {
+      const x = P.contribution(b, end, d), box = h('input', { type: 'checkbox', checked: !leftOut.has(b.id), onchange: () => { if (box.checked) leftOut.delete(b.id); else leftOut.add(b.id); render(); } });
+      return h('label', { className: 'check saver' }, box, h('span', { className: 'grow' }, h('span', { className: 'between' }, h('span', null, b.name), h('span', { className: 'num' }, eur(x.total))),
+        h('small', null, x.ready ? `Rechtzeitig zuteilungsreif (${monthName(x.allot.date)}): ${eur(x.saved)} Guthaben, ${eur(x.loan)} Darlehen` : x.allot.missing.length ? `Nur Guthaben gerechnet, es fehlt: ${x.allot.missing.join(', ')}` : x.allot.date ? `Zu spät: voraussichtlich erst ${monthName(x.allot.date)}. Nur Guthaben gerechnet.` : 'Nur Guthaben gerechnet.')));
+    }), h('hr'), line('Restschuld', eur(o.atEnd)), line('Aus Guthaben', '− ' + eur(c.usedSaved)), line('Aus Bauspardarlehen', '− ' + eur(c.usedLoan)), line('Noch zu finanzieren', eur(c.open), true),
+    state.positions.filter((q) => q.loan).length > 1 && h('p', { className: 'muted' }, 'Achtung: Du hast mehrere Kredite. Plane jeden Bausparer nur einmal ein.')] : h('p', { className: 'muted' }, 'Noch keine Bausparer angelegt.')),
+  h('div', { className: 'card' }, h('h2', null, 'Neue Monatsrate danach'), field('Schuldenfrei nach weiteren', term),
+    h('table', null, h('thead', null, h('tr', null, ['Neuer Zins', 'Ohne Bausparer', all.length > 0 && 'Mit Bausparern'].filter(Boolean).map((x) => h('th', { scope: 'col' }, x)))), h('tbody', null, [2000, 3000, 4000, 5000, 6000].map((z) => h('tr', null, h('td', null, M.fmtPercent(z) + ' %'), h('td', null, eur(P.annuity(o.atEnd, z, n))), all.length > 0 && h('td', null, c.payment === null ? 'Rate fehlt' : eur((c.open ? P.annuity(c.open, z, n) : 0) + c.payment)))))),
+    h('p', { className: 'muted small gaptop' }, `Zum Vergleich: Heute zahlst du ${eur(p.loan.payment)}.${all.length ? ' Mit Bausparern zahlst du die Bausparraten zusätzlich zur Rate für den Rest, meist aber kürzer. Dafür ist ihr Guthaben dann verbraucht.' : ''}${c.payment === null ? ' Trage beim Bausparer die Rate des Darlehens ein.' : ''}`),
+    h('p', { className: 'muted small' }, 'Modellrechnung, kein Angebot einer Bank.'))];
+}
+function allotCard(p, d) {
+  const a = P.allotment(p, d), b = p.bau ?? {};
+  return h('div', { className: 'card' }, h('h2', null, 'Zuteilung'),
+    a.date ? [h('p', { className: 'big' }, a.date <= d ? 'Jetzt zuteilungsreif' : monthName(a.date)), h('p', { className: 'muted' }, a.source === 'kasse' ? 'Nach Angabe der Bausparkasse.' : 'Grobe Schätzung. Verbindlich ist nur die Auskunft der Bausparkasse, und bis zur Auszahlung vergehen oft noch einige Monate.')] : h('p', { className: 'muted' }, a.reason ?? 'Trage die Daten aus deinem letzten Kontoauszug ein, dann schätzt die App den Zeitpunkt.'),
+    a.date && a.missing.length > 0 && h('p', { className: 'notice' }, `Noch unvollständig, es fehlt: ${a.missing.join(', ')}.`),
+    b.saving > 0 ? line('Sparrate', eur2(b.saving)) : h('p', { className: 'muted' }, 'Keine Sparrate erfasst. Lege sie unten als Zahlung an, dann rechnet die App das Guthaben weiter.'),
+    b.loanPayment > 0 && line('Rate im Darlehen', eur2(b.loanPayment)),
+    h('div', { className: 'row2 gaptop' }, btn('Angaben zur Zuteilung', () => editAllot(p), a.date ? '' : 'primary')));
+}
+function valueList(p) {
+  const all = p.values.toReversed(), list = (xs) => h('ul', { className: 'list' }, xs.map((x) => h('li', null, h('button', { type: 'button', className: 'item', 'aria-label': `${M.fmtDate(x.date)}, ${eur2(x.cents)}, bearbeiten`, onclick: () => (derived(p, x.date) ? toast('Das ist die Summe der Einzelwerte. Ändere sie dort.') : editValue(p, x)) }, h('span', { className: 'grow' }, M.fmtDate(x.date)), h('span', { className: 'num' }, eur2(x.cents)), icon('weiter')))));
+  return [list(all.slice(0, 4)), all.length > 4 && h('details', null, h('summary', null, `${all.length - 4} ältere Werte`), list(all.slice(4)))];
 }
 const derived = (p, date) => !!p.holdings?.some((x) => x.values[0].date <= date);
 const share = (c, all) => (all ? ((c / all) * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' %' : '');
@@ -1048,7 +1240,7 @@ function mehr() {
       btn('Als CSV (Excel)', () => plain('CSV', () => download(`finanztool-${M.today()}.csv`, M.toCsv(state), 'text/csv'))),
       btn('Als JSON', () => plain('JSON', () => download(`finanztool-klartext-${M.today()}.json`, JSON.stringify(state, null, 2), 'application/json'))))),
     !demo && h('div', { className: 'card' }, h('h2', null, 'Sicherheit'), field('Automatisch sperren nach', wait), h('div', { className: 'stack' }, btn('Jetzt sperren', lock), bio ? btn('Fingerabdruck ausschalten', () => disableBio().then(() => { render(); toast('Fingerabdruck ausgeschaltet. Den Passkey „Finanztool“ kannst du im Passwortmanager löschen.'); }, (e) => toast(e.message))) : bioOk && btn('Fingerabdruck einrichten', enableBio), btn('Passwort ändern', changePassword), btn('Alle Daten löschen', wipeDialog, 'danger'))),
-    h('p', { className: 'muted' }, 'Version 0.5.0, Stufe 1. Restschuld und Bausparstand trägst du noch selbst ein, die Berechnung folgt in Stufe 2.')];
+    h('p', { className: 'muted' }, 'Version 0.6.0. Alle Prognosen sind Modellrechnungen und ersetzen keine Beratung.')];
 }
 
 // ---------- Eingabemasken ----------
@@ -1116,7 +1308,7 @@ function editPosition(p, startType = 'wohnung') {
     const z = (i, n) => { const v = M.parsePercent(i.value); if (v === null) throw new Error(`${n}: Bitte einen Prozentwert wie 1,25 eingeben.`); return v; };
     const s = summe.value.trim() ? readAmount(summe) : undefined;
     if (s === 0) throw new Error('Die Bausparsumme muss größer als 0 sein.');
-    const r = { tarif: tarif.value.trim(), gruppe: gruppe.value.trim(), summe: s, guthabenzins: z(gz, 'Guthabenzins'), darlehenszins: z(dz, 'Darlehenszins') };
+    const r = { ...p?.bau, tarif: tarif.value.trim(), gruppe: gruppe.value.trim(), summe: s, guthabenzins: z(gz, 'Guthabenzins'), darlehenszins: z(dz, 'Darlehenszins') };
     return Object.values(r).some((x) => x !== undefined && x !== '') ? r : undefined;
   };
   const sync = () => { const debt = M.TYPES[type.value].side === 'debt'; liquidRow.hidden = debt; linkRow.hidden = !debt; bauRow.hidden = type.value !== 'bausparer'; };
@@ -1131,7 +1323,7 @@ function editPosition(p, startType = 'wohnung') {
   if (p) kids.push(btn('Position löschen', () => dialog(`„${p.name}“ löschen?`, [h('p', null, 'Auch alle Werte und Zahlungen dieser Position werden gelöscht. Bei einem Verkauf trage besser den Wert 0 ein, dann bleibt der Verlauf erhalten.')], 'Löschen', async () => { await mutate((s) => M.removePosition(s, p.id)); location.hash = '#/positionen'; document.querySelectorAll('dialog').forEach((d) => d.close()); }, true), 'link danger'));
   dialog(p ? 'Position bearbeiten' : 'Position hinzufügen', kids, 'Speichern', async () => {
     const debt = M.TYPES[type.value].side === 'debt';
-    const base = { type: type.value, name: readName(name), category: category.value.trim(), note: note.value.trim(), bau: readBau(), liquid: !debt && liquid.checked, linkedTo: debt && link.value ? link.value : null };
+    const base = { type: type.value, name: readName(name), category: category.value.trim(), note: note.value.trim(), bau: readBau(), loan: type.value === 'kredit' ? p?.loan : undefined, liquid: !debt && liquid.checked, linkedTo: debt && link.value ? link.value : null };
     const first = p ? null : { date: readDate(date), cents: readAmount(val) };
     await mutate((s) => { if (p) Object.assign(s.positions.find((x) => x.id === p.id), base); else s.positions.push({ id: M.newId(), ...base, values: [first] }); });
   });
@@ -1143,6 +1335,55 @@ function editValue(p, old) {
   dialog(old ? 'Wert bearbeiten' : `Neuer Wert: ${p.name}`, kids, 'Speichern', async () => {
     const d = readDate(date), c = readAmount(val);
     await mutate((s) => { const q = s.positions.find((x) => x.id === p.id); if (old) q.values = q.values.filter((v) => v.date !== old.date); M.setValue(q, d, c); });
+  });
+}
+const optional = (input, read) => (input.value.trim() ? read(input) : undefined);
+const readFree = (input) => { if (!M.isDate(input.value)) throw new Error('Bitte ein gültiges Datum wählen.'); return input.value; };
+const pctInput = (v) => h('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', value: v === undefined ? '' : M.fmtPercent(v), placeholder: 'z. B. 1,25' });
+const readPct = (label) => (i) => { const v = M.parsePercent(i.value); if (v === null || v === undefined) throw new Error(`${label}: Bitte einen Prozentwert wie 1,25 eingeben.`); return v; };
+function editLoan(p) {
+  const l = p.loan ?? {}, flows = state.flows.filter((f) => f.positionId === p.id && f.kind === 'rate'), simple = flows.length === 0 || (flows.length === 1 && flows[0].months === 1);
+  const rate = pctInput(l.rate), pay = amount(flows.length ? M.flowSum(flows) : undefined), end = freeDate(l.fixedUntil), out = freeDate(l.disbursed), extra = amount(l.extra), max = amount(l.extraMax);
+  pay.disabled = !simple;
+  dialog('Kreditdaten', [field('Sollzins in %', rate, 'Der gebundene Sollzins, nicht der Effektivzins.'), field('Monatsrate in €', pay, simple ? 'Zins und Tilgung zusammen. Steht auch unter „Zahlungen“.' : 'Summe deiner erfassten Kreditraten. Ändere sie unter „Zahlungen“.'), field('Ende der Zinsbindung', end),
+    p.loan && h('p', { className: 'muted' }, 'Hat sich Zins oder Rate gerade erst geändert? Trage vorher die aktuelle Restschuld als neuen Wert ein, damit die Vergangenheit stimmt.'),
+    h('details', { open: !!(l.disbursed || l.extra !== undefined || l.extraMax !== undefined) }, h('summary', null, 'Freiwillig: Sondertilgung und Auszahlung'), field('Geplante Sondertilgung pro Jahr in €', extra, 'Wird für die Prognose jeweils im Dezember gerechnet.'), field('Erlaubte Sondertilgung pro Jahr in €', max), field('Datum der Vollauszahlung', out, 'Für dein Kündigungsrecht nach zehn Jahren.'))], 'Speichern', async () => {
+    const loan = { rate: readPct('Sollzins')(rate), payment: 0, fixedUntil: readFree(end), disbursed: optional(out, readFree), extra: optional(extra, readAmount), extraMax: optional(max, readAmount) };
+    const c = simple ? readAmount(pay) : 0;
+    if (simple && !c) throw new Error('Die Monatsrate muss größer als 0 sein.');
+    const bal = M.valueAt(p, M.today()) ?? 0, total = simple ? c : M.flowSum(flows);
+    if (bal && total <= M.loanMonth(bal, loan.rate)) throw new Error('Die Rate deckt nicht einmal die Zinsen. Bitte Rate und Zins prüfen.');
+    await mutate((s) => {
+      s.positions.find((x) => x.id === p.id).loan = loan;
+      if (!simple) return;
+      const f = s.flows.find((x) => x.positionId === p.id && x.kind === 'rate');
+      if (f) f.cents = c; else s.flows.push({ id: M.newId(), positionId: p.id, name: 'Kreditrate', kind: 'rate', cents: c, months: 1 });
+    });
+  });
+}
+function addExtra(p) {
+  const val = amount(), date = dateInput();
+  dialog('Sondertilgung erfassen', [h('p', { className: 'muted' }, 'Die Restschuld sinkt an diesem Tag um den Betrag.'), field('Betrag in €', val), field('Gezahlt am', date)], 'Speichern', async () => {
+    const d = readDate(date), c = readAmount(val), last = p.values.at(-1);
+    if (!c) throw new Error('Der Betrag muss größer als 0 sein.');
+    if (!last || d < last.date) throw new Error(`Das Datum muss nach deiner letzten Eingabe${last ? ' vom ' + M.fmtDate(last.date) : ''} liegen.`);
+    const bal = M.valueAt(p, d);
+    if (c > bal) throw new Error(`So hoch ist die Restschuld nicht mehr (${M.eur2(bal)}).`);
+    await mutate((s) => M.setValue(s.positions.find((x) => x.id === p.id), d, bal - c));
+    toast('Sondertilgung erfasst.');
+  });
+}
+function editAllot(p) {
+  const b = p.bau ?? {}, num = (v) => h('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', value: v === undefined ? '' : M.fmtShares(v) });
+  const summe = amount(b.summe), min = pctInput(b.minPct), goal = num(b.bzGoal), bz = num(b.bz), prev = num(b.bzPrev), bzDate = freeDate(b.bzDate), when = freeDate(b.zuteilung), pay = amount(b.loanPayment);
+  min.placeholder = 'oft 40 oder 50';
+  const readNum = (i) => { const v = M.parseShares(i.value); if (v === null) throw new Error('Bewertungszahl: Bitte eine Zahl wie 1.234,5 eingeben.'); return v; };
+  dialog('Angaben zur Zuteilung', [h('p', { className: 'muted' }, 'Alles freiwillig. Am genauesten ist das Datum deiner Bausparkasse, frag dort einfach nach.'), field('Bausparsumme in €', summe), field('Rate im Darlehen pro Monat in €', pay, 'Zins und Tilgung laut Vertrag, nach der Zuteilung.'), field('Zuteilung laut Bausparkasse', when),
+    h('details', { open: b.minPct !== undefined || b.bz !== undefined }, h('summary', null, 'Oder selbst schätzen lassen'), field('Mindestguthaben in % der Bausparsumme', min), field('Nötige Bewertungszahl', goal), field('Bewertungszahl im letzten Auszug', bz), field('Datum dieses Auszugs', bzDate), field('Bewertungszahl ein Jahr davor', prev))], 'Speichern', async () => {
+    const data = { summe: optional(summe, readAmount), minPct: optional(min, readPct('Mindestguthaben')), bzGoal: optional(goal, readNum), bz: optional(bz, readNum), bzPrev: optional(prev, readNum), bzDate: optional(bzDate, readFree), zuteilung: optional(when, readFree), loanPayment: optional(pay, readAmount) };
+    if (data.summe === 0) throw new Error('Die Bausparsumme muss größer als 0 sein.');
+    if (data.bz !== undefined && !data.bzDate) throw new Error('Bitte auch das Datum des Auszugs eintragen.');
+    await mutate((s) => { const q = s.positions.find((x) => x.id === p.id); q.bau = { tarif: '', gruppe: '', ...q.bau, ...data }; });
   });
 }
 function editFlow(f, positionId = null, startKind) {

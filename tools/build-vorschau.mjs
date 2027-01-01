@@ -8,7 +8,7 @@ const mod = (n) => { // Jedes Modul bekommt seinen eigenen Namensraum
   s = s.replace(/^import \* as (\w+) from '\.\/(\w+)\.js';/gm, 'const $1 = m_$2;').replace(/^import (\{.*?\}) from '\.\/(\w+)\.js';/gm, 'const $1 = m_$2;').replace(/^export /gm, '');
   return `const m_${n} = (() => {\n${s}\nreturn { ${names.join(', ')} };\n})();\n`;
 };
-const js = '\n' + ['model', 'crypto', 'store', 'bio', 'demo', 'chart', 'ui'].map(mod).join('') , css = '\n' + f('style.css');
+const js = '\n' + ['model', 'plan', 'crypto', 'store', 'bio', 'demo', 'chart', 'ui'].map(mod).join('') , css = '\n' + f('style.css');
 const sha = (s) => `'sha256-${createHash('sha256').update(s).digest('base64')}'`;
 let html = f('index.html')
   .replace('<html lang="de">', '<html lang="de" data-vorschau>')

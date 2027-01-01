@@ -1,4 +1,4 @@
-# Finanztool (Stufe 1)
+# Finanztool
 
 Private Offline-App für Vermögen und Verbindlichkeiten. Ohne Server, Konto, Tracking oder Fremdbibliotheken.
 

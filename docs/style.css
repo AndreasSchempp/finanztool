@@ -75,3 +75,6 @@ fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14p
 .pwbox input { display: block; width: 100%; font: inherit; font-size: 16px; min-height: 48px; padding: 9px 52px 9px 12px; border: 1px solid var(--axis); border-radius: 10px; background: var(--page); color: var(--ink); }
 .eye { position: absolute; right: 0; top: 0; display: grid; place-items: center; width: 48px; height: 48px; min-height: 0; padding: 0; border: 0; background: none; color: var(--ink2); } .eye:focus-visible { outline-offset: -4px; }
 .gap2 { margin-bottom: 14px; } .chips.wrap { flex-wrap: wrap; margin-bottom: 8px; } .hold { padding: 10px 0; } .hold small { display: block; color: var(--ink2); font-size: 13px; margin-top: 5px; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; } .gaptop { margin-top: 14px; } .big { font-size: 24px; font-weight: 650; margin-bottom: 6px; }
+.row { margin-bottom: 8px; font-size: 15px; } .row.strong { font-size: 17px; font-weight: 650; }
+button.card.tap { display: block; width: 100%; text-align: left; font-weight: 400; } .saver { margin-bottom: 12px; } .saver .between { margin-bottom: 2px; } .saver small { color: var(--ink2); font-size: 13px; }

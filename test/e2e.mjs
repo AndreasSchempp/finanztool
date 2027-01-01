@@ -24,9 +24,10 @@ try {
   await p.locator('input[type=password]').nth(0).fill(PASS); await p.locator('input[type=password]').nth(1).fill(PASS);
   await p.getByLabel(/Mir ist klar/).check(); await B('Anlegen').click();
   await p.locator('.hero').waitFor(); step('Tresor angelegt'); await shot('2-ueberblick');
-  await p.locator('.chart').click({ position: { x: 150, y: 80 } }); assert.ok(!(await p.locator('.tip').textContent()).includes('226.500'));
+  const NETTO = (await p.locator('.hero').textContent()).match(/[\d.]+/)[0]; assert.ok(NETTO.length === 7);
+  await p.locator('.chart').click({ position: { x: 150, y: 80 } }); assert.ok(!(await p.locator('.tip').textContent()).includes(NETTO));
   await p.getByRole('button', { name: '1 Jahr' }).click(); assert.ok(await p.locator('tbody tr').count() <= 14);
-  await B('Beträge verbergen').click(); await p.getByText('•••• €').first().waitFor(); assert.ok(!(await p.locator('#app').textContent()).includes('226.500')); await B('Beträge anzeigen').click(); await p.getByText('226.500').first().waitFor();
+  await B('Beträge verbergen').click(); await p.getByText('•••• €').first().waitFor(); assert.ok(!(await p.locator('#app').textContent()).includes(NETTO)); await B('Beträge anzeigen').click(); await p.getByText(NETTO).first().waitFor();
   if (shots) await p.screenshot({ path: `${shots}/2b-ganz.png`, fullPage: true });
   const raw = await p.evaluate(() => new Promise((r) => { const o = indexedDB.open('finanztool'); o.onsuccess = () => { const g = o.result.transaction('tresor').objectStore('tresor').getAll(); g.onsuccess = () => { o.result.close(); r(JSON.stringify(g.result)); }; }; }));
   assert.ok(raw.includes('PBKDF2') && !/Wohnung|Bausparer|demo-/.test(raw)); step('Speicher enthält nur Chiffrat');
@@ -60,6 +61,20 @@ try {
   await tab('Positionen'); await B('Alle ETFs und Aktien ansehen').click(); await p.getByText('2 verschiedene Werte').waitFor(); assert.equal(await hero(), '1.800 €'); await p.getByText('Dep 1: 1.000').waitFor(); await B('Aktien').click(); assert.equal(await hero(), '300 €');
   for (const n of ['Dep 1', 'Dep 2']) { await tab('Positionen'); await p.locator('.item', { hasText: n }).click(); await B('Bearbeiten').click(); await B('Position löschen').click(); await B('Löschen').click(); await p.locator('dialog').first().waitFor({ state: 'detached' }); }
   step('Zwei Depots mit Einzelwerten');
+  const plus = (y) => `${new Date().getFullYear() + y}-06-30`, row = (n) => p.locator('.row', { hasText: n }).first().locator('.num').textContent().then((x) => Number(x.replace(/[^\d]/g, '')));
+  await tab('Positionen'); await B('Position hinzufügen').click(); await D.locator('select').first().selectOption('kredit'); await D.getByLabel('Name', { exact: true }).fill('Hauskredit'); await D.getByLabel(/Aktueller Wert/).fill('100.000'); await B('Speichern').click(); await gone();
+  await p.getByText('Hauskredit').click(); await B('Kreditdaten eintragen').click(); await D.getByLabel(/Sollzins/).fill('2'); await D.getByLabel(/Monatsrate/).fill('100'); await D.getByLabel('Ende der Zinsbindung').fill(plus(5)); await B('Speichern').click(); await p.getByText('nicht einmal die Zinsen').waitFor();
+  await D.getByLabel(/Monatsrate/).fill('800'); await B('Speichern').click(); await gone(); const rest = await row('Restschuld dann'); assert.ok(rest > 50000 && rest < 75000, rest);
+  await B('Sondertilgung erfassen').click(); await D.getByLabel('Betrag in €').fill('10.000'); await B('Speichern').click(); await gone(); assert.equal(await hero(), '90.000 €'); const rest2 = await row('Restschuld dann'); assert.ok(rest - rest2 > 10000 && rest - rest2 < 12000);
+  await tab('Zahlungen'); await p.locator('.item', { hasText: 'Kreditrate' }).waitFor();
+  await tab('Positionen'); await B('Position hinzufügen').click(); await D.locator('select').first().selectOption('bausparer'); await D.getByLabel('Name', { exact: true }).fill('BSV X'); await D.getByLabel(/Aktueller Wert/).fill('20.000'); await B('Speichern').click(); await gone();
+  await p.getByText('BSV X').click(); await B('Angaben zur Zuteilung').click(); await D.getByLabel('Bausparsumme in €', { exact: true }).fill('30.000'); await D.getByLabel(/Rate im Darlehen/).fill('300'); await D.getByLabel('Zuteilung laut Bausparkasse').fill(plus(3)); await B('Speichern').click(); await gone(); await p.getByText('Juni ' + (new Date().getFullYear() + 3)).waitFor();
+  await B('Bearbeiten').click(); await D.getByLabel('Name', { exact: true }).fill('BSV Y'); await B('Speichern').click(); await gone(); await p.getByText('Juni ' + (new Date().getFullYear() + 3)).waitFor(); // Angaben überleben das Bearbeiten
+  await tab('Positionen'); await p.getByText('Hauskredit').click(); await p.getByText('Rechtzeitig zuteilungsreif').waitFor(); assert.ok(Math.abs(await row('Noch zu finanzieren') - (rest2 - 30000)) <= 1 && rest2 > 31000, rest2);
+  await p.getByLabel(/BSV Y/).uncheck(); assert.equal(await row('Noch zu finanzieren'), rest2); await p.getByLabel(/BSV Y/).check();
+  await tab('Überblick'); await p.getByText('Zinsbindung: Hauskredit').click(); await B('Kreditdaten ändern').waitFor();
+  for (const n of ['Hauskredit', 'BSV Y']) { await tab('Positionen'); await p.locator('.item', { hasText: n }).click(); await B('Bearbeiten').click(); await B('Position löschen').click(); await B('Löschen').click(); await p.locator('dialog').first().waitFor({ state: 'detached' }); }
+  step('Kredit, Zinsbindung und Bausparer');
   await tab('Überblick'); await p.getByText('Womit möchtest du').waitFor(); await shot('4-leer'); await tab('Positionen');
   const add = async (type, name, val) => { await B('Position hinzufügen').click(); const d = p.locator('dialog'); await d.locator('select').first().selectOption(type); await d.getByLabel('Name').fill(name); await d.getByLabel(/Aktueller Wert/).fill(val); await B('Speichern').click(); await d.waitFor({ state: 'detached' }); };
   await add('sonstiges', 'Gold', '1'); await tab('Überblick'); await B('Werte aktualisieren').click(); await p.locator('dialog').getByLabel('Gold in €').fill('x'); await B('Speichern').click(); await p.getByText('Gold: Bitte').waitFor(); await p.locator('dialog').getByLabel('Gold in €').fill('0'); await B('Speichern').click(); await p.getByText('1 Wert aktualisiert').waitFor(); await tab('Positionen');

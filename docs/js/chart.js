@@ -15,7 +15,7 @@ function ticks(lo, hi) {
 const short = (c, max) => (max >= 10_000_00 ? (c / 100_000).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' Tsd.' : (c / 100).toLocaleString('de-DE'));
 
 /** Linie mit Fadenkreuz (Finger, Maus, Pfeiltasten). Der gewählte Wert steht über dem Diagramm. */
-export function lineChart(points, width, { name, eur, hide }) {
+export function lineChart(points, width, { name, eur, hide, first = false }) {
   const H = 200, L = hide ? 8 : 62, R = 14, T = 12, B = 26, W = Math.max(280, width);
   const vals = points.map((p) => p.net), ys = ticks(Math.min(...vals), Math.max(...vals));
   const t = points.map((p) => Date.parse(p.date));
@@ -40,7 +40,8 @@ export function lineChart(points, width, { name, eur, hide }) {
   const tip = document.createElement('div'); tip.className = 'tip';
   tip.setAttribute('aria-live', 'polite');
   wrap.append(tip, svg);
-  let cur = last;
+  const rest = first ? 0 : last; // Ruheposition: heute (bei Prognosen der Anfang)
+  let cur = rest;
   const show = (i, active) => {
     cur = i;
     dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(points[i].net));
@@ -58,12 +59,12 @@ export function lineChart(points, width, { name, eur, hide }) {
   };
   svg.addEventListener('pointerdown', at);
   svg.addEventListener('pointermove', at);
-  svg.addEventListener('pointerleave', () => show(last, false));
-  svg.addEventListener('blur', () => show(last, false));
+  svg.addEventListener('pointerleave', () => show(rest, false));
+  svg.addEventListener('blur', () => show(rest, false));
   svg.addEventListener('keydown', (e) => {
     const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
     if (d) { e.preventDefault(); show(Math.min(last, Math.max(0, cur + d)), true); }
   });
-  show(last, false);
+  show(rest, false);
   return wrap;
 }

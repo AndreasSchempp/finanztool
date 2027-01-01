@@ -38,6 +38,15 @@ export function yearBefore(s) {
   const [y, m, d] = s.split('-').map(Number);
   return m === 2 && d === 29 ? `${y - 1}-02-28` : `${y - 1}-${pad(m)}-${pad(d)}`;
 }
+export const positive = (n) => typeof n === 'number' && n > 0;
+export const monthEnd = (s) => iso(new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)), 0));
+/** Nächster Monatsletzter nach dem Datum. Zu diesem Termin rechnet das Modell Raten und Zinsen. */
+export const nextMonthEnd = (s) => (monthEnd(s) > s ? monthEnd(s) : iso(new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) + 1, 0)));
+export function addMonths(s, n) {
+  const [y, m, d] = s.split('-').map(Number), last = new Date(y, m + n, 0);
+  return iso(new Date(last.getFullYear(), last.getMonth(), Math.min(d, last.getDate())));
+}
+const monthEndsBetween = (a, b) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7)) + (monthEnd(b) === b) - (monthEnd(a) === a);
 export const fmtDate = (s) => s.split('-').reverse().join('.');
 
 // ---- Beträge ----
@@ -98,11 +107,28 @@ export function allHoldings(state, date) {
 }
 
 // ---- Auswertung ----
-/** Letzter bekannter Wert am Stichtag, sonst null. values ist nach Datum sortiert. */
+export const loanMonth = (cents, rate) => Math.round((cents * rate) / 1_200_000); // Zinsen eines Monats
+/** Wird der Stand zwischen den Eingaben automatisch weitergerechnet? */
+export const isProjected = (p) => (p.type === 'kredit' ? !!p.loan && positive(p.loan.payment) : p.type === 'bausparer' && !!p.bau && positive(p.bau.saving));
+/** Wert am Stichtag, sonst null. Kredit und Bausparer werden ab der letzten Eingabe monatlich fortgeschrieben. */
 export function valueAt(p, date) {
-  let v = null;
-  for (const x of p.values) { if (x.date > date) break; v = x.cents; }
+  let last = null;
+  for (const x of p.values) { if (x.date > date) break; last = x; }
+  if (!last) return null;
+  if (!isProjected(p)) return last.cents;
+  let v = last.cents, n = Math.min(1200, monthEndsBetween(last.date, date));
+  if (p.loan) { if (p.loan.payment > loanMonth(v, p.loan.rate)) while (n-- > 0 && v > 0) v = Math.max(0, v + loanMonth(v, p.loan.rate) - p.loan.payment); }
+  else while (n-- > 0) v += loanMonth(v, p.bau.guthabenzins ?? 0) + (p.bau.summe && v >= p.bau.summe ? 0 : p.bau.saving);
   return v;
+}
+/** Raten stehen nur unter „Zahlungen“. Hier werden sie in Kredit und Bausparer gespiegelt, damit es eine einzige Quelle gibt. */
+export function syncPlans(state) {
+  const sum = (p, kind) => flowSum(state.flows.filter((f) => f.positionId === p.id && f.kind === kind));
+  for (const p of state.positions) {
+    if (p.loan) p.loan.payment = sum(p, 'rate');
+    if (p.bau) p.bau.saving = sum(p, 'sparen');
+  }
+  return state;
 }
 export function totals(state, date) {
   const t = { assets: 0, debts: 0, liquid: 0 };
@@ -177,9 +203,15 @@ export function validate(s) {
         ok(Array.isArray(x.values) && x.values.length > 0 && x.values.every((v, i) => isDate(v.date) && cents(v.cents) && (!i || x.values[i - 1].date < v.date)), 'Einzelwert');
       }
     }
+    if (p.loan !== undefined) {
+      const l = p.loan;
+      ok(p.type === 'kredit' && l && Number.isInteger(l.rate) && l.rate >= 0 && l.rate < 100_000 && cents(l.payment) && isDate(l.fixedUntil), 'Kreditdaten');
+      ok((l.disbursed === undefined || isDate(l.disbursed)) && ['extra', 'extraMax'].every((k) => l[k] === undefined || cents(l[k])), 'Kreditdaten');
+    }
     if (p.bau !== undefined) {
       const b = p.bau, rate = (x) => x === undefined || (Number.isInteger(x) && x >= 0 && x < 100_000);
-      ok(p.type === 'bausparer' && b && typeof b.tarif === 'string' && typeof b.gruppe === 'string' && (b.summe === undefined || (cents(b.summe) && b.summe > 0)) && rate(b.guthabenzins) && rate(b.darlehenszins), 'Bausparvertrag');
+      ok(p.type === 'bausparer' && b && typeof b.tarif === 'string' && typeof b.gruppe === 'string' && (b.summe === undefined || (cents(b.summe) && b.summe > 0)) && rate(b.guthabenzins) && rate(b.darlehenszins) && rate(b.minPct), 'Bausparvertrag');
+      ok(['bz', 'bzPrev', 'bzGoal', 'loanPayment', 'saving'].every((k) => b[k] === undefined || cents(b[k])) && ['bzDate', 'zuteilung'].every((k) => b[k] === undefined || isDate(b[k])), 'Bausparvertrag');
     }
     ok(Array.isArray(p.values) && p.values.every((v, i) => isDate(v.date) && cents(v.cents) && (!i || p.values[i - 1].date < v.date)), 'Werte');
   }
