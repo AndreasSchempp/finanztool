@@ -27,10 +27,32 @@ function h(tag, props, ...kids) {
 let toastTimer;
 function toast(msg) { $toast.textContent = msg; clearTimeout(toastTimer); toastTimer = setTimeout(() => ($toast.textContent = ''), 4500); }
 const btn = (text, onclick, className = '') => h('button', { type: 'button', className, onclick }, text);
-const field = (label, input, hint) => h('label', null, label, input, hint && h('span', { className: 'hint' }, hint));
+const field = (label, input, hint) => {
+  const l = h('label', null, label, input, hint && h('span', { className: 'hint' }, hint));
+  return input.type === 'password' ? h('div', { className: 'pw' }, l, pwTools(label, input)) : l;
+};
+/** Anzeigen, Einfügen und Ausschneiden für Passwortfelder. */
+function pwTools(label, input) {
+  const show = btn('Anzeigen', () => set(input.type === 'password'));
+  const set = (visible) => { input.type = visible ? 'text' : 'password'; show.textContent = visible ? 'Verbergen' : 'Anzeigen'; };
+  const clip = async (fn, hint) => { try { await fn(); } catch { toast(hint); } input.focus(); };
+  const row = h('div', { className: 'tools', role: 'group', 'aria-label': label }, show,
+    btn('Einfügen', () => clip(async () => {
+      const t = (await navigator.clipboard.readText()).replace(/[\r\n]+$/, '');
+      if (t) input.value = t; else toast('Die Zwischenablage ist leer.');
+    }, 'Kein Zugriff auf die Zwischenablage. Halte das Feld gedrückt und wähle „Einfügen“.')),
+    btn('Ausschneiden', () => clip(async () => {
+      if (!input.value) return;
+      await navigator.clipboard.writeText(input.value);
+      input.value = ''; toast('Passwort liegt in der Zwischenablage. Andere Apps könnten es dort lesen.');
+    }, 'Ausschneiden nicht möglich. Zeige das Passwort an und halte es gedrückt.')));
+  input.addEventListener('verbergen', () => set(false));
+  return row;
+}
+const hidePasswords = (root) => root.querySelectorAll('.pw input').forEach((i) => i.dispatchEvent(new Event('verbergen')));
 const check = (label, input) => h('label', { className: 'check' }, input, h('span', null, label));
 const select = (opts, value) => { const s = h('select', null, Object.entries(opts).map(([v, t]) => h('option', { value: v }, t))); s.value = value; return s; };
-const pw = (auto) => h('input', { type: 'password', autocomplete: auto, required: true });
+const pw = (auto) => h('input', { type: 'password', autocomplete: auto, required: true, spellcheck: false, autocapitalize: 'none' });
 const amount = (cents) => h('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', required: true, placeholder: 'z. B. 1.250,50', value: cents === undefined ? '' : M.amountInput(cents) });
 const dateInput = (v = M.today()) => h('input', { type: 'date', max: M.today(), required: true, value: v });
 
@@ -58,6 +80,7 @@ function form(kids, submitText, onsubmit, extra, danger) {
   return h('form', { noValidate: true, onsubmit: async (e) => {
     e.preventDefault();
     if (go.disabled) return;
+    hidePasswords(e.target);
     go.disabled = true; err.hidden = true; go.textContent = 'Einen Moment …';
     try { await onsubmit(); }
     catch (x) { err.textContent = x.message || 'Unbekannter Fehler.'; err.hidden = false; err.scrollIntoView({ block: 'nearest' }); }
@@ -157,7 +180,7 @@ function lock() {
 function checkIdle() { if (state && !demo && Date.now() - lastActive > state.settings.lock * 60_000) { lock(); toast('Automatisch gesperrt.'); } }
 for (const ev of ['pointerdown', 'keydown', 'scroll']) addEventListener(ev, () => { checkIdle(); lastActive = Date.now(); }, { passive: true, capture: true });
 setInterval(checkIdle, 10_000);
-document.addEventListener('visibilitychange', () => { document.body.classList.toggle('verdeckt', document.hidden); if (!document.hidden) checkIdle(); });
+document.addEventListener('visibilitychange', () => { document.body.classList.toggle('verdeckt', document.hidden); if (document.hidden) hidePasswords(document); if (!document.hidden) checkIdle(); });
 
 async function start() {
   let rec = null; bio = null;
@@ -399,7 +422,7 @@ function mehr() {
       btn('Als CSV (Excel)', () => plain('CSV', () => download(`finanztool-${M.today()}.csv`, M.toCsv(state), 'text/csv'))),
       btn('Als JSON', () => plain('JSON', () => download(`finanztool-klartext-${M.today()}.json`, JSON.stringify(state, null, 2), 'application/json'))))),
     !demo && h('div', { className: 'card' }, h('h2', null, 'Sicherheit'), field('Automatisch sperren nach', wait), h('div', { className: 'stack' }, btn('Jetzt sperren', lock), bio ? btn('Fingerabdruck ausschalten', () => disableBio().then(() => { render(); toast('Fingerabdruck ausgeschaltet. Den Passkey „Finanztool“ kannst du im Passwortmanager löschen.'); }, (e) => toast(e.message))) : bioOk && btn('Fingerabdruck einrichten', enableBio), btn('Passwort ändern', changePassword), btn('Alle Daten löschen', wipeDialog, 'danger'))),
-    h('p', { className: 'muted' }, 'Version 0.4.0, Stufe 1. Restschuld und Bausparstand trägst du noch selbst ein, die Berechnung folgt in Stufe 2.')];
+    h('p', { className: 'muted' }, 'Version 0.4.1, Stufe 1. Restschuld und Bausparstand trägst du noch selbst ein, die Berechnung folgt in Stufe 2.')];
 }
 
 // ---------- Eingabemasken ----------
