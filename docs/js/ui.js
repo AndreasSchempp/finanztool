@@ -100,7 +100,7 @@ const ICONS = {
   kredit: 'M3 6h18v12H3zM3 10h18M6.5 14.5h4', schuld: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
   liste: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', wiederholen: 'M4 11a7 7 0 0 1 12-4.5L19 9M19 4v5h-5M20 13a7 7 0 0 1-12 4.5L5 15M5 20v-5h5',
   mehr: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4M9 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4',
-  auge: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6', augezu: 'M4 4l16 16M9.5 6A9 9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.7M6.3 7.7A17 17 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4-1M10 10a3 3 0 0 0 4 4',
+  weiter: 'M9 5l7 7-7 7', auge: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6', augezu: 'M4 4l16 16M9.5 6A9 9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.7M6.3 7.7A17 17 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4-1M10 10a3 3 0 0 0 4 4',
   schloss: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', stift: 'M4 20l1-4L16 5l3 3L8 19z', plus: 'M12 5v14M5 12h14',
 };
 function icon(name) {
@@ -339,14 +339,19 @@ function detail(id) {
     h('div', { className: 'card' }, h('h2', null, 'Regelmäßige Zahlungen'), flowList(flows), btn('Zahlung hinzufügen', () => editFlow(null, id)))];
 }
 function flowList(flows, withPos) {
-  return flows.length ? h('ul', { className: 'list' }, flows.map((f) => h('li', null, h('button', { type: 'button', className: 'item', onclick: () => editFlow(f) }, h('span', null, f.name, h('small', null, `${withPos ? state.positions.find((p) => p.id === f.positionId).name + ' · ' : ''}${f.months > 1 ? eur2(f.cents) + ' ' : ''}${M.INTERVALS[f.months]}`)), h('span', { className: 'num' }, eur2(Math.round(M.monthly(f)))))))) : h('p', { className: 'muted' }, 'Keine Zahlungen erfasst.');
+  return flows.length ? h('ul', { className: 'list' }, flows.map((f) => h('li', null, h('button', { type: 'button', className: 'item', onclick: () => editFlow(f) }, h('span', { className: 'grow' }, f.name, h('small', null, `${withPos ? (f.positionId ? state.positions.find((p) => p.id === f.positionId).name + ' · ' : '') : ''}${f.months > 1 ? eur2(f.cents) + ' ' : ''}${M.INTERVALS[f.months]}`)), h('span', { className: 'num' }, eur2(Math.round(M.monthly(f)))), icon('weiter'))))) : h('p', { className: 'muted' }, 'Keine Zahlungen erfasst.');
 }
 function kosten() {
-  if (!state.positions.length) return [head('Zahlungen'), h('p', null, 'Lege zuerst eine Position an, zu der die Zahlung gehört.')];
-  return [head('Zahlungen'), state.flows.length > 0 && h('section', { className: 'top' }, h('div', { className: 'lbl' }, 'Gesamt pro Monat'), h('div', { className: 'hero' }, eur(M.flowSum(state.flows))), h('div', { className: 'figs' }, Object.entries(M.KINDS).map(([k, t]) => h('div', null, h('span', null, t), h('strong', null, eur(M.flowSum(state.flows.filter((f) => f.kind === k)))))))),
-    h('p', { className: 'muted' }, 'Alle Beträge sind auf den Monat umgerechnet.'),
-    Object.entries(M.KINDS).map(([k, title]) => { const fs = state.flows.filter((f) => f.kind === k); return fs.length > 0 && h('div', { className: 'card' }, h('h2', null, title), flowList(fs, true), h('div', { className: 'sum' }, h('span', null, 'Pro Monat'), h('span', { className: 'num' }, eur2(M.flowSum(fs))))); }),
-    h('div', { className: 'stack' }, btn('Zahlung hinzufügen', () => editFlow(), 'primary'))].flat();
+  const sum = (...kinds) => M.flowSum(state.flows.filter((f) => kinds.includes(f.kind)));
+  const income = sum('einkommen'), rest = M.flowRest(state.flows);
+  const fig = (label, c) => h('div', null, h('span', null, label), h('strong', null, eur(c)));
+  return [head('Zahlungen'),
+    h('section', { className: 'top' }, h('div', { className: 'lbl' }, income ? 'Bleibt pro Monat übrig' : 'Ausgaben und Sparen pro Monat'), h('div', { className: 'hero' }, eur(income ? rest : -rest)),
+      h('div', { className: 'delta' }, income ? 'Einkommen minus alle hier erfassten Zahlungen' : 'Trage dein Einkommen ein, um zu sehen, was übrig bleibt.'),
+      h('div', { className: 'figs' }, fig('Einkommen', income), fig('Ausgaben', sum('kosten', 'rate')), fig('Sparen', sum('sparen')))),
+    h('div', { className: 'row2 gap' }, btn('+ Einkommen', () => editFlow(null, null, 'einkommen'), 'primary'), btn('+ Ausgabe / Sparen', () => editFlow(null, null, 'kosten'))),
+    h('p', { className: 'muted' }, state.flows.length ? 'Tippe auf einen Eintrag, um ihn zu ändern oder zu löschen. Alle Beträge sind auf den Monat umgerechnet.' : 'Noch keine Zahlungen erfasst.'),
+    Object.entries(M.KINDS).map(([k, title]) => { const fs = state.flows.filter((f) => f.kind === k); return fs.length > 0 && h('div', { className: 'card' }, h('h2', null, title), flowList(fs, true), h('div', { className: 'sum' }, h('span', null, 'Pro Monat'), h('span', { className: 'num' }, eur2(M.flowSum(fs))))); })].flat();
 }
 function mehr() {
   const plain = (what, fn) => dialog(`${what}-Export`, [h('p', { className: 'notice' }, 'Diese Datei ist nicht verschlüsselt. Jeder, der sie öffnet, sieht deine Daten.')], 'Trotzdem exportieren', fn);
@@ -361,7 +366,7 @@ function mehr() {
       btn('Als CSV (Excel)', () => plain('CSV', () => download(`finanztool-${M.today()}.csv`, M.toCsv(state), 'text/csv'))),
       btn('Als JSON', () => plain('JSON', () => download(`finanztool-klartext-${M.today()}.json`, JSON.stringify(state, null, 2), 'application/json'))))),
     !demo && h('div', { className: 'card' }, h('h2', null, 'Sicherheit'), field('Automatisch sperren nach', wait), h('div', { className: 'stack' }, btn('Jetzt sperren', lock), btn('Passwort ändern', changePassword), btn('Alle Daten löschen', wipeDialog, 'danger'))),
-    h('p', { className: 'muted' }, 'Version 0.1.0, Stufe 1. Restschuld und Bausparstand trägst du noch selbst ein, die Berechnung folgt in Stufe 2.')];
+    h('p', { className: 'muted' }, 'Version 0.2.0, Stufe 1. Restschuld und Bausparstand trägst du noch selbst ein, die Berechnung folgt in Stufe 2.')];
 }
 
 // ---------- Eingabemasken ----------
@@ -415,16 +420,16 @@ function editValue(p, old) {
     await mutate((s) => { const q = s.positions.find((x) => x.id === p.id); if (old) q.values = q.values.filter((v) => v.date !== old.date); M.setValue(q, d, c); });
   });
 }
-function editFlow(f, positionId) {
-  const pos = select(Object.fromEntries(state.positions.map((p) => [p.id, p.name])), f?.positionId ?? positionId ?? state.positions[0].id);
-  const suggest = () => ({ kredit: 'rate', etf: 'sparen', bausparer: 'sparen', konto: 'sparen' }[state.positions.find((p) => p.id === pos.value).type] ?? 'kosten');
-  const name = h('input', { type: 'text', maxLength: 60, autocomplete: 'off', value: f?.name ?? '' }), kind = select(M.KINDS, f?.kind ?? suggest());
+function editFlow(f, positionId = null, startKind) {
+  const pos = select({ '': 'Keiner Position (allgemein)', ...Object.fromEntries(state.positions.map((p) => [p.id, p.name])) }, f?.positionId ?? positionId ?? '');
+  const suggest = () => ({ kredit: 'rate', etf: 'sparen', bausparer: 'sparen', konto: 'sparen' }[state.positions.find((p) => p.id === pos.value)?.type] ?? 'kosten');
+  const name = h('input', { type: 'text', maxLength: 60, autocomplete: 'off', value: f?.name ?? '' }), kind = select(M.KINDS, f?.kind ?? startKind ?? suggest());
   const val = amount(f?.cents), months = select(M.INTERVALS, String(f?.months ?? 1));
-  if (!f) pos.addEventListener('change', () => (kind.value = suggest()));
-  const kids = [field('Gehört zu', pos), field('Bezeichnung', name), field('Art', kind), field('Betrag in €', val), field('Rhythmus', months)];
+  if (!f) pos.addEventListener('change', () => { if (pos.value && kind.value !== 'einkommen') kind.value = suggest(); });
+  const kids = [field('Art', kind), field('Bezeichnung', name, 'Zum Beispiel Gehalt, Hausgeld oder Sparplan.'), field('Betrag in €', val, 'Beim Gehalt den Nettobetrag.'), field('Rhythmus', months), field('Gehört zu', pos)];
   if (f) kids.push(btn('Zahlung löschen', async (e) => { const d = e.target.closest('dialog'); try { await mutate((s) => { s.flows = s.flows.filter((x) => x.id !== f.id); }); d.close(); } catch (x) { toast(x.message); } }, 'link danger'));
-  dialog(f ? 'Zahlung bearbeiten' : 'Zahlung hinzufügen', kids, 'Speichern', async () => {
-    const data = { positionId: pos.value, name: readName(name), kind: kind.value, cents: readAmount(val), months: Number(months.value) };
+  dialog(f ? 'Zahlung bearbeiten' : startKind === 'einkommen' ? 'Einkommen hinzufügen' : 'Zahlung hinzufügen', kids, 'Speichern', async () => {
+    const data = { positionId: pos.value || null, name: readName(name), kind: kind.value, cents: readAmount(val), months: Number(months.value) };
     await mutate((s) => { if (f) Object.assign(s.flows.find((x) => x.id === f.id), data); else s.flows.push({ id: M.newId(), ...data }); });
   });
 }

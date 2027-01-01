@@ -26,7 +26,13 @@ try {
   assert.ok(raw.includes('PBKDF2') && !/Wohnung|Bausparer|demo-/.test(raw)); step('Speicher enthält nur Chiffrat');
   assert.match(await p.evaluate(() => fetch('/index.html').then(() => 'offen', (e) => 'blockiert ' + e.name)), /blockiert/);
   assert.match(await p.evaluate(() => fetch('https://example.com').then(() => 'offen', () => 'blockiert')), /blockiert/); step('fetch durch CSP blockiert'); errs.length = 0;
-  await tab('Mehr'); await B('Beispieldaten entfernen').click(); await B('Entfernen').click(); await tab('Überblick'); await p.getByText('Womit möchtest du').waitFor(); await shot('4-leer'); await tab('Positionen');
+  await tab('Mehr'); await B('Beispieldaten entfernen').click(); await B('Entfernen').click(); await tab('Zahlungen'); const D = p.locator('dialog'); const gone = () => D.waitFor({ state: 'detached' });
+  await B('+ Einkommen').click(); await D.getByLabel('Bezeichnung').fill('Lohn'); await D.getByLabel('Betrag').fill('2.000'); await B('Speichern').click(); await gone();
+  await B('+ Ausgabe / Sparen').click(); await D.getByLabel('Bezeichnung').fill('Strom'); await D.getByLabel('Betrag').fill('1.200'); await D.getByLabel('Rhythmus').selectOption('12'); await B('Speichern').click(); await gone();
+  const hero = async () => (await p.locator('.hero').textContent()).replace(/\s/g, ' '); assert.equal(await hero(), '1.900 €');
+  await p.getByText('Strom').click(); await D.getByLabel('Betrag').fill('2.400'); await B('Speichern').click(); await gone(); assert.equal(await hero(), '1.800 €');
+  for (const n of ['Lohn', 'Strom']) { await p.locator('.item', { hasText: n }).click(); await B('Zahlung löschen').click(); await gone(); } step('Einkommen und Zahlungen anlegen, ändern, löschen');
+  await tab('Überblick'); await p.getByText('Womit möchtest du').waitFor(); await shot('4-leer'); await tab('Positionen');
   const add = async (type, name, val) => { await B('Position hinzufügen').click(); const d = p.locator('dialog'); await d.locator('select').first().selectOption(type); await d.getByLabel('Name').fill(name); await d.getByLabel(/Aktueller Wert/).fill(val); await B('Speichern').click(); await d.waitFor({ state: 'detached' }); };
   await add('sonstiges', 'Gold', '1'); await tab('Überblick'); await B('Werte aktualisieren').click(); await p.locator('dialog').getByLabel('Gold in €').fill('x'); await B('Speichern').click(); await p.getByText('Gold: Bitte').waitFor(); await p.locator('dialog').getByLabel('Gold in €').fill('0'); await B('Speichern').click(); await p.getByText('1 Wert aktualisiert').waitFor(); await tab('Positionen');
   await add('etf', '<img src=x onerror=alert(1)>', '1.000,50'); await add('kredit', 'Testkredit', '400');

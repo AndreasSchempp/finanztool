@@ -66,3 +66,4 @@ button.light { display: flex; justify-content: center; align-items: center; gap:
 .start h1 { font-size: 30px; margin-bottom: 4px; }
 .pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .pick button { display: grid; justify-items: start; gap: 8px; text-align: left; padding: 14px; font-size: 14px; overflow-wrap: anywhere; }
 .note { background: var(--page); border-radius: 10px; padding: 10px 12px; font-size: 14px; overflow-wrap: anywhere; }
+.item > .icon { width: 16px; height: 16px; color: var(--ink2); margin-left: -4px; } .row2.gap { margin-bottom: 14px; }

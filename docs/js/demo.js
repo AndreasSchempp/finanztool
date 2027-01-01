@@ -15,6 +15,8 @@ export function demoState(now = new Date()) {
   pos('demo-stellplatz', 'stellplatz', 'Stellplatz Bodensee', false, (i) => (i % 4 ? null : 14000 - i * 250));
   pos('demo-kredit', 'kredit', 'Wohnungskredit', false, (i) => 238000 - i * 1650, 'demo-wohnung');
   const flow = (id, positionId, name, kind, eur, months) => s.flows.push({ id, positionId, name, kind, cents: eur * 100, months });
+  flow('d0', null, 'Gehalt', 'einkommen', 3400, 1);
+  flow('d8', null, 'Lebenshaltung (geschätzt)', 'kosten', 900, 1);
   flow('d1', 'demo-wohnung', 'Hausgeld', 'kosten', 290, 1);
   flow('d2', 'demo-wohnung', 'Grundsteuer', 'kosten', 96, 3);
   flow('d3', 'demo-stellplatz', 'Pacht', 'kosten', 1800, 12);

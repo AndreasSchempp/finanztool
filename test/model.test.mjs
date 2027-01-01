@@ -19,10 +19,11 @@ test('Nettovermögen, verfügbar, Schulden', () => {
 });
 test('Zahlungen je Monat, Löschen räumt Verweise auf', () => {
   const s = demoState(new Date(2026, 11, 24)); M.validate(s);
-  assert.equal(M.flowSum(s.flows), (290 + 32 + 150 + 20 + 1050 + 400 + 250) * 100);
+  assert.equal(M.flowRest(s.flows), (3400 - 900 - 290 - 32 - 150 - 20 - 1050 - 400 - 250) * 100);
+  assert.match(M.toCsv(s), /"Einkommen";"";"";"Gehalt";"monatlich";3400,00/);
   M.removePosition(s, 'demo-wohnung'); M.validate(s);
   assert.equal(s.positions.find((p) => p.type === 'kredit').linkedTo, null);
-  assert.equal(s.flows.length, 5);
+  assert.equal(s.flows.length, 7);
 });
 test('Prüfung lehnt defekte Daten ab', () => {
   for (const f of [(s) => (s.schema = 2), (s) => (s.positions[0].values[0].cents = 1.5), (s) => (s.positions[0].type = 'constructor'), (s) => (s.flows[0].positionId = 'x'), (s) => s.positions[1].values.reverse()]) { const s = demoState(); f(s); assert.throws(() => M.validate(s)); }
