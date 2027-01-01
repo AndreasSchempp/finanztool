@@ -2,7 +2,7 @@
 <html lang="de" data-vorschau>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-EXtBuiFBHPkopwYLvv8LHQgufnaxe2BD1aGO64tSfhY='; style-src 'sha256-XK/X+jnhSRHeMbdg1wGKKMeM4dn7MJdqSHynQwt/UGY='; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-HIgDyeRN4i6/XAkdJfLMagn4c8NToN/3haFFLYIyqKE='; style-src 'sha256-Z1k03yi3/KpdVtnrmsvJ1g6kE4FLkmVyMErr9BJizkI='; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
@@ -84,7 +84,9 @@ button.light { display: flex; justify-content: center; align-items: center; gap:
 .or { text-align: center; margin: 14px 0; }
 fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 0; margin: 0 0 14px; min-width: 0; } legend { font-size: 14px; font-weight: 600; padding: 0 6px; }
 .bau { margin: 4px 0 16px; } .bau .between { font-size: 15px; } .meter { height: 8px; border-radius: 4px; background: var(--tint); margin-bottom: 6px; overflow: hidden; }
-.pw { margin-bottom: 14px; } .pw label { margin-bottom: 6px; } .tools { display: flex; flex-wrap: wrap; gap: 8px; } .tools button { flex: 1; min-height: 42px; padding: 6px 8px; font-size: 14px; }
+.pw { margin-bottom: 14px; } .pw label { margin-bottom: 5px; } .pwbox { position: relative; }
+.pwbox input { display: block; width: 100%; font: inherit; font-size: 16px; min-height: 48px; padding: 9px 52px 9px 12px; border: 1px solid var(--axis); border-radius: 10px; background: var(--page); color: var(--ink); }
+.eye { position: absolute; right: 0; top: 0; display: grid; place-items: center; width: 48px; height: 48px; min-height: 0; padding: 0; border: 0; background: none; color: var(--ink2); } .eye:focus-visible { outline-offset: -4px; }
 </style>
 </head>
 <body>
@@ -581,27 +583,20 @@ let toastTimer;
 function toast(msg) { $toast.textContent = msg; clearTimeout(toastTimer); toastTimer = setTimeout(() => ($toast.textContent = ''), 4500); }
 const btn = (text, onclick, className = '') => h('button', { type: 'button', className, onclick }, text);
 const field = (label, input, hint) => {
-  const l = h('label', null, label, input, hint && h('span', { className: 'hint' }, hint));
-  return input.type === 'password' ? h('div', { className: 'pw' }, l, pwTools(label, input)) : l;
-};
-/** Anzeigen, Einfügen und Ausschneiden für Passwortfelder. */
-function pwTools(label, input) {
-  const show = btn('Anzeigen', () => set(input.type === 'password'));
-  const set = (visible) => { input.type = visible ? 'text' : 'password'; show.textContent = visible ? 'Verbergen' : 'Anzeigen'; };
-  const clip = async (fn, hint) => { try { await fn(); } catch { toast(hint); } input.focus(); };
-  const row = h('div', { className: 'tools', role: 'group', 'aria-label': label }, show,
-    btn('Einfügen', () => clip(async () => {
-      const t = (await navigator.clipboard.readText()).replace(/[\r\n]+$/, '');
-      if (t) input.value = t; else toast('Die Zwischenablage ist leer.');
-    }, 'Kein Zugriff auf die Zwischenablage. Halte das Feld gedrückt und wähle „Einfügen“.')),
-    btn('Ausschneiden', () => clip(async () => {
-      if (!input.value) return;
-      await navigator.clipboard.writeText(input.value);
-      input.value = ''; toast('Passwort liegt in der Zwischenablage. Andere Apps könnten es dort lesen.');
-    }, 'Ausschneiden nicht möglich. Zeige das Passwort an und halte es gedrückt.')));
+  const note = hint && h('span', { className: 'hint' }, hint);
+  if (input.type !== 'password') return h('label', null, label, input, note);
+  // Passwortfeld mit Auge. Ausschneiden und Kopieren erlaubt der Browser nur bei sichtbarem Text, Einfügen immer.
+  input.id = 'pw-' + M.newId();
+  const eye = h('button', { type: 'button', className: 'eye', onclick: () => set(input.type === 'password'), onpointerdown: (e) => e.preventDefault() }); // Tastatur bleibt offen
+  const set = (visible) => {
+    input.type = visible ? 'text' : 'password';
+    eye.replaceChildren(icon(visible ? 'augezu' : 'auge'));
+    eye.setAttribute('aria-label', visible ? 'Passwort verbergen' : 'Passwort anzeigen');
+  };
+  set(false);
   input.addEventListener('verbergen', () => set(false));
-  return row;
-}
+  return h('div', { className: 'pw' }, h('label', { htmlFor: input.id }, label), h('div', { className: 'pwbox' }, input, eye), note);
+};
 const hidePasswords = (root) => root.querySelectorAll('.pw input').forEach((i) => i.dispatchEvent(new Event('verbergen')));
 const check = (label, input) => h('label', { className: 'check' }, input, h('span', null, label));
 const select = (opts, value) => { const s = h('select', null, Object.entries(opts).map(([v, t]) => h('option', { value: v }, t))); s.value = value; return s; };
@@ -975,7 +970,7 @@ function mehr() {
       btn('Als CSV (Excel)', () => plain('CSV', () => download(`finanztool-${M.today()}.csv`, M.toCsv(state), 'text/csv'))),
       btn('Als JSON', () => plain('JSON', () => download(`finanztool-klartext-${M.today()}.json`, JSON.stringify(state, null, 2), 'application/json'))))),
     !demo && h('div', { className: 'card' }, h('h2', null, 'Sicherheit'), field('Automatisch sperren nach', wait), h('div', { className: 'stack' }, btn('Jetzt sperren', lock), bio ? btn('Fingerabdruck ausschalten', () => disableBio().then(() => { render(); toast('Fingerabdruck ausgeschaltet. Den Passkey „Finanztool“ kannst du im Passwortmanager löschen.'); }, (e) => toast(e.message))) : bioOk && btn('Fingerabdruck einrichten', enableBio), btn('Passwort ändern', changePassword), btn('Alle Daten löschen', wipeDialog, 'danger'))),
-    h('p', { className: 'muted' }, 'Version 0.4.1, Stufe 1. Restschuld und Bausparstand trägst du noch selbst ein, die Berechnung folgt in Stufe 2.')];
+    h('p', { className: 'muted' }, 'Version 0.4.2, Stufe 1. Restschuld und Bausparstand trägst du noch selbst ein, die Berechnung folgt in Stufe 2.')];
 }
 
 // ---------- Eingabemasken ----------

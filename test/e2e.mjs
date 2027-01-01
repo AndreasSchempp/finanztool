@@ -16,11 +16,11 @@ try {
   await p.goto(URL_); await shot('1-start');
   await p.getByLabel('Passwort', { exact: false }).first().fill('kurz'); await B('Anlegen').click(); await p.getByText('Bitte mindestens 12 Zeichen').waitFor();
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
-  const T = (n, i = 0) => p.locator('.tools').nth(i).getByRole('button', { name: n, exact: true }), I = p.locator('.pw input');
-  await I.nth(0).fill('geheimes wort'); await T('Anzeigen').click(); assert.equal(await I.nth(0).getAttribute('type'), 'text'); await shot('1b-anzeigen');
-  await T('Ausschneiden').click(); await p.getByText('liegt in der Zwischenablage').waitFor(); assert.equal(await I.nth(0).inputValue(), '');
-  await T('Einfügen', 1).click(); await p.waitForFunction(() => document.querySelectorAll('.pw input')[1].value === 'geheimes wort');
-  await B('Anlegen').click(); await p.locator('.error').waitFor(); assert.equal(await I.nth(0).getAttribute('type'), 'password'); await I.nth(1).fill(''); step('Passwort anzeigen, ausschneiden, einfügen');
+  const I = p.locator('.pw input'), eye = p.locator('.eye');
+  await I.nth(0).fill('geheimes wort'); await I.nth(0).focus(); await eye.nth(0).click(); assert.equal(await I.nth(0).getAttribute('type'), 'text'); assert.ok(await I.nth(0).evaluate((n) => n === document.activeElement)); await shot('1b-anzeigen');
+  await p.keyboard.press('Control+a'); await p.keyboard.press('Control+x'); assert.equal(await I.nth(0).inputValue(), '');
+  await I.nth(1).focus(); await p.keyboard.press('Control+v'); assert.equal(await I.nth(1).inputValue(), 'geheimes wort'); assert.equal(await I.nth(1).getAttribute('type'), 'password');
+  await B('Anlegen').click(); await p.locator('.error').waitFor(); assert.equal(await I.nth(0).getAttribute('type'), 'password'); await I.nth(1).fill(''); step('Auge, natives Ausschneiden und Einfügen');
   await p.locator('input[type=password]').nth(0).fill(PASS); await p.locator('input[type=password]').nth(1).fill(PASS);
   await p.getByLabel(/Mir ist klar/).check(); await B('Anlegen').click();
   await p.locator('.hero').waitFor(); step('Tresor angelegt'); await shot('2-ueberblick');

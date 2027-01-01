@@ -71,4 +71,6 @@ button.light { display: flex; justify-content: center; align-items: center; gap:
 .or { text-align: center; margin: 14px 0; }
 fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 0; margin: 0 0 14px; min-width: 0; } legend { font-size: 14px; font-weight: 600; padding: 0 6px; }
 .bau { margin: 4px 0 16px; } .bau .between { font-size: 15px; } .meter { height: 8px; border-radius: 4px; background: var(--tint); margin-bottom: 6px; overflow: hidden; }
-.pw { margin-bottom: 14px; } .pw label { margin-bottom: 6px; } .tools { display: flex; flex-wrap: wrap; gap: 8px; } .tools button { flex: 1; min-height: 42px; padding: 6px 8px; font-size: 14px; }
+.pw { margin-bottom: 14px; } .pw label { margin-bottom: 5px; } .pwbox { position: relative; }
+.pwbox input { display: block; width: 100%; font: inherit; font-size: 16px; min-height: 48px; padding: 9px 52px 9px 12px; border: 1px solid var(--axis); border-radius: 10px; background: var(--page); color: var(--ink); }
+.eye { position: absolute; right: 0; top: 0; display: grid; place-items: center; width: 48px; height: 48px; min-height: 0; padding: 0; border: 0; background: none; color: var(--ink2); } .eye:focus-visible { outline-offset: -4px; }
